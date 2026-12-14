@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Kohaku Link WAN API
-  version: 1.12.0
+  version: 1.12.4
   description: |
     個人用 HTTPS API。Android 等のネイティブクライアントから利用します。
     全操作で Authorization ヘッダーに Bearer と43文字の WAN トークンを指定します。
@@ -326,7 +326,13 @@ components:
               id: {$ref: '#/components/schemas/ID'}
   responses:
     Error:
-      description: 400 入力不正、401 認証失敗、403 通話無効または接続条件不一致、404 非対応、405 メソッド不正、409 準備中、410 ID 失効、413 容量超過、415 形式不正、429 混雑、502 外部 API エラー。通話時は外部 API のエラーコードも返ります。
+      description: 400 入力不正、401 認証失敗、403 通話無効または接続条件不一致、404 非対応、405 メソッド不正、409 準備中、410 ID 失効、413 容量超過、415 形式不正、422 有効な結果なし、429 混雑・利用制限、502 外部 API または応答形式エラー、504 タイムアウト。通話時は外部 API のエラーコードも返ります。
+      headers:
+        X-Kohaku-Error:
+          description: 音声認識または会話でのエラー分類。外部 API のエラー本文は転送しません。
+          schema:
+            type: string
+            enum: [network, timeout, invalid, answer, incomplete, refusal, empty, upstream]
       content:
         text/plain:
           schema: {type: string}

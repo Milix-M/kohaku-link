@@ -98,7 +98,10 @@ $('testAssistant').onclick=async()=>{
   const answer=JSON.parse(await apiPost('ask',{id,line:'接続テストです。「こんにちは」とだけ答えて。',facts:'',learn:false},signal))
   if(!answer.reply?.trim())throw Error('返事がありません。')
   report('音声認識 OK「'+result.trim().slice(0,28)+'」 ／ AI 会話 OK「'+answer.reply.slice(0,36)+'」')
- }catch(e){report(stage+'で失敗。'+(signal.aborted?'時間切れです。':e.message))}
+ }catch(e){
+  const message=signal.aborted?stage+'が時間切れです。':e.message.startsWith(stage+'（')?e.message:stage+'で失敗。'+e.message
+  report((stage==='AI 会話'?'音声認識 OK ／ ':'')+message)
+ }
  finally{
   clearTimeout(timer)
   if(id)forget(id)

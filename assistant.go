@@ -5,8 +5,10 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
+	"errors"
 	"io"
 	"mime/multipart"
+	"net"
 	"net/http"
 	"strings"
 	"time"
@@ -39,6 +41,13 @@ func waveHeader(size int) []byte {
 	b.WriteString("data")
 	binary.Write(b, binary.LittleEndian, uint32(size))
 	return b.Bytes()
+}
+
+// Only send local diagnostic labels. OpenAI error bodies can include
+// credentials, request content, and project information.
+func turnFailure(w http.ResponseWriter, label string, status int) {
+	w.Header().Set("X-Kohaku-Error", label)
+	http.Error(w, label, status)
 }
 
 func oneTurn(w http.ResponseWriter, r *http.Request, key string, pcm []byte, line, facts, clock string, learn bool, picture []byte) {
@@ -117,32 +126,54 @@ func oneTurn(w http.ResponseWriter, r *http.Request, key string, pcm []byte, lin
 	req.Header.Set("Content-Type", mime)
 	res, err := client.Do(req)
 	if err != nil {
-		http.Error(w, "unavailable", 502)
+		var networkError net.Error
+		if errors.As(err, &networkError) && networkError.Timeout() {
+			turnFailure(w, "timeout", 504)
+		} else {
+			turnFailure(w, "network", 502)
+		}
 		return
 	}
 	defer res.Body.Close()
 	if res.StatusCode != 200 {
-		code := 502
-		if res.StatusCode == 401 || res.StatusCode == 429 {
-			code = res.StatusCode
+		switch res.StatusCode {
+		case 400, 401, 403, 404, 413, 422, 429:
+			turnFailure(w, "upstream", res.StatusCode)
+		default:
+			turnFailure(w, "upstream", 502)
 		}
-		http.Error(w, "upstream", code)
 		return
 	}
-	var result struct {
-		Text   string
-		Output []struct{ Content []struct{ Type, Text string } }
-	}
-	if json.NewDecoder(io.LimitReader(res.Body, 128000)).Decode(&result) != nil {
-		http.Error(w, "invalid", 502)
-		return
-	}
-	out := ""
+	decoder := json.NewDecoder(io.LimitReader(res.Body, 128000))
+	var out string
 	if stt {
-		out = result.Text
+		var transcript struct{ Text string }
+		if decoder.Decode(&transcript) != nil {
+			turnFailure(w, "invalid", 502)
+			return
+		}
+		out = transcript.Text
 	} else {
-		for _, item := range result.Output {
+		// Top-level text is an object describing the output format. Only
+		// output[].content[].text with type output_text contains a reply.
+		var response struct {
+			Status string
+			Output []struct{ Content []struct{ Type, Text string } }
+		}
+		if decoder.Decode(&response) != nil {
+			turnFailure(w, "invalid", 502)
+			return
+		}
+		if response.Status == "incomplete" {
+			turnFailure(w, "incomplete", 422)
+			return
+		}
+		for _, item := range response.Output {
 			for _, part := range item.Content {
+				if part.Type == "refusal" {
+					turnFailure(w, "refusal", 422)
+					return
+				}
 				if part.Type == "output_text" {
 					out += part.Text
 				}
@@ -151,7 +182,7 @@ func oneTurn(w http.ResponseWriter, r *http.Request, key string, pcm []byte, lin
 	}
 	out = strings.TrimSpace(out)
 	if out == "" || len(out) > 3500 {
-		http.Error(w, "empty", 422)
+		turnFailure(w, "empty", 422)
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
@@ -159,7 +190,7 @@ func oneTurn(w http.ResponseWriter, r *http.Request, key string, pcm []byte, lin
 		var reply struct{ Reply string }
 		// Never execute model output on the server.
 		if json.Unmarshal([]byte(out), &reply) != nil || strings.TrimSpace(reply.Reply) == "" {
-			http.Error(w, "answer", 502)
+			turnFailure(w, "answer", 502)
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")

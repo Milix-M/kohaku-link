@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -188,7 +189,9 @@ func TestAssistant(t *testing.T) {
 			if json.NewDecoder(r.Body).Decode(&a) != nil || a["store"] != false || !strings.Contains(a["input"].(string), "紅茶") || a["text"] == nil {
 				t.Fatal("memory")
 			}
-			body = `{"output":[{"content":[{"type":"output_text","text":"{\"reply\":\"紅茶だね。\",\"action\":\"none\"}"}]}]}`
+			// Responses returns formatting metadata at top-level text, unlike
+			// the transcription API where text is the transcript itself.
+			body = `{"object":"response","status":"completed","text":{"format":{"type":"json_schema","name":"kohaku_reply","strict":true}},"output":[{"type":"message","content":[{"type":"output_text","text":"{\"reply\":\"紅茶だね。\",\"action\":\"none\"}"}]}]}`
 		default:
 			t.Fatal("unexpected endpoint")
 		}
@@ -252,4 +255,41 @@ func TestCompanion(t *testing.T) {
 		t.Fatal("sources")
 	}
 	post("/forget", map[string]string{"id": id}, 204)
+}
+
+func TestAssistantFailures(t *testing.T) {
+	old := client.Transport
+	defer func() { client.Transport = old }()
+	for _, tc := range []struct {
+		path   string
+		status int
+		body   string
+		code   int
+		label  string
+	}{
+		{"/ask", 200, `{"text":{"format":{"type":"json_schema"}},"output":[{"content":[{"type":"output_text","text":"bad JSON"}]}]}`, 502, "answer"},
+		{"/ask", 200, `{"status":"incomplete","output":[]}`, 422, "incomplete"},
+		{"/ask", 200, `{"output":[{"content":[{"type":"refusal","refusal":"private"}]}]}`, 422, "refusal"},
+		{"/ask", 200, `<broken>`, 502, "invalid"},
+		{"/transcribe", 200, `{"text":""}`, 422, "empty"},
+		{"/transcribe", 200, `{"text":{}}`, 502, "invalid"},
+		{"/ask", 403, "private", 403, "upstream"},
+		{"/ask", 404, "private", 404, "upstream"},
+		{"/ask", 429, "private", 429, "upstream"},
+		{"/ask", 500, "private", 502, "upstream"},
+		{"/ask", 0, "", 504, "timeout"},
+	} {
+		client.Transport = Round(func(r *http.Request) (*http.Response, error) {
+			if tc.status == 0 {
+				return nil, context.DeadlineExceeded
+			}
+			return &http.Response{StatusCode: tc.status, Body: io.NopCloser(strings.NewReader(tc.body))}, nil
+		})
+		req := httptest.NewRequest("POST", origin+tc.path, nil)
+		w := httptest.NewRecorder()
+		oneTurn(w, req, "test", make([]byte, 10000), "test", "", "", false, nil)
+		if w.Code != tc.code || w.Header().Get("X-Kohaku-Error") != tc.label || strings.TrimSpace(w.Body.String()) != tc.label {
+			t.Errorf("%s %d: got %d %q, want %d %q", tc.path, tc.status, w.Code, w.Body.String(), tc.code, tc.label)
+		}
+	}
 }

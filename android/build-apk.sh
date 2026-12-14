@@ -5,7 +5,7 @@ tools=${ANDROID_BUILD_TOOLS:-"$ANDROID_HOME/build-tools/35.0.0"}
 platform=${ANDROID_PLATFORM:-"$ANDROID_HOME/platforms/android-35"}
 export PATH="$tools:$PATH"
 mkdir -p ../dist
-out=../dist/Kohaku-Link-1.12.3.apk
+out=../dist/Kohaku-Link-1.12.4.apk
 python mobile.py
 mkdir -p classes dex
 java -m jdk.compiler/com.sun.tools.javac.Main -Xlint:-options -source 8 -target 8 -bootclasspath "$platform/android.jar":"$tools/core-lambda-stubs.jar" -d classes src/*.java

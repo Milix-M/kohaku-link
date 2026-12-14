@@ -1,4 +1,4 @@
-こはく Link 1.12   Linux 音声サーバー
+こはく Link 1.12.4   Linux 音声サーバー
 
 ■ 手帳と調べもの
 手帳の手動同期には端末認証が必要です。--calls がなくても利用できます。暗号化したファイルは起動ユーザーの設定ディレクトリ（通常 ~/.config/kohaku-link/journals/）に保存します。削除済みの内容を反映するには手元で削除後に同期します。写真の相談と調べものには --calls と API キーが必要です。明示的に送信した写真・質問や調査依頼はサーバー経由で OpenAI に転送します。これらは通話と同様に API 利用料がかかります。
@@ -13,7 +13,7 @@ WAN の一発話用 API は /v1/assistant/transcribe と /v1/assistant/ask で�
 Linux x86_64、AVX2、FMA、F16C 対応 CPU。GPU、デスクトップ環境、ブラウザ、Python、Wine は不要です。AVX-512 VNNI 対応 CPU では自動で高速な処理を選びます。ARM / Raspberry Pi 用のバイナリではありません。
 音声モデルは別途約1.65 GB、実行中のメモリにも数 GB の余裕が必要です。一般ユーザーで起動してください。
 
-■ 1.2〜1.11 から更新する場合
+■ 1.2〜1.12 から更新する場合
 サービスまたは旧プロセスを停止してからバイナリを入れ替えます。キャッシュと接続設定を引き継ぐため、以前と同じユーザーで起動します。モデルを手動指定していた場合は同じ --model 設定を使います。ユーザーサービスの場合は展開先で次を実行します。LAN 使用時は kohaku-wan を kohaku-link に読み替えます。
 
   systemctl --user stop kohaku-wan
@@ -25,8 +25,8 @@ Linux x86_64、AVX2、FMA、F16C 対応 CPU。GPU、デスクトップ環境、�
 ■ 音声合成だけ試す
 配布ファイルの保存先で以下を実行します。
 
-  tar -xzf Kohaku-Server-1.12-linux-x86_64.tar.gz
-  cd kohaku-server-1.12
+  tar -xzf Kohaku-Server-1.12.4-linux-x86_64.tar.gz
+  cd kohaku-server-1.12.4
   ./kohaku-server
 
 起動時に同じディレクトリの v5-MF.gguf とキャッシュを確認します。なければ Hugging Face から自動取得します。SHA-256 を検証し、初回の合成を終えたあとで接続用の IP とコードを表示します。起動中は端末を開いておきます。停止は Ctrl+C です。
@@ -49,7 +49,7 @@ SHA-256  4f490910588f6ca63165a397c822f7435d438830bbcbb68b36682c96b163d507
 音声合成のみが初期設定です。OpenAI Realtime API を使う場合は --calls を付けます。API の利用料がかかります。Linux は Windows の暗号化済みキーを復号できないので、サーバー側で別途キーを設定します。キーを Android に入力する必要はありません。
 Bash で下の3行を順に実行します。2行目でキーを入力して Enter を押します。画面にキーは表示されません。端末を閉じたあとも残す必要がなければこの方法が簡単です。
 
-  cd /path/to/kohaku-server-1.12
+  cd /path/to/kohaku-server-1.12.4
   read -rsp 'OpenAI API key > ' OPENAI_API_KEY && echo
   OPENAI_API_KEY="$OPENAI_API_KEY" ./kohaku-server --calls
 

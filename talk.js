@@ -117,9 +117,40 @@ panelTalk.addEventListener('close',()=>{
  $('access').value='';$('acceptTalk').checked=false
  if(phase==='preparing')kill()
 })
+function assistantFailure(path,res){
+ const speech=path==='transcribe'
+ const stage=speech?'音声認識':'AI 会話'
+ const code=res.status
+ const label=res.headers.get('X-Kohaku-Error')
+ const reason={
+  network:'サーバーから OpenAI に接続できません。',
+  timeout:'OpenAI の応答が時間切れになりました。',
+  invalid:'OpenAI の応答を読み取れませんでした。',
+  answer:'返事の形式を読み取れませんでした。',
+  incomplete:'返事が途中で終了しました。',
+  refusal:'この依頼には回答できません。',
+  empty:speech?'音声を聞き取れませんでした。':'有効な返事を取得できませんでした。'
+ }
+ const detail={
+  400:'送信内容を確認してください。',
+  401:'認証に失敗しました。キーと接続先を確認してください。',
+  403:label==='upstream'?(speech?'OpenAI の音声認識の権限を確認してください。':'OpenAI の Responses API の権限を確認してください。'):'接続先の通話許可を確認してください。',
+  404:label==='upstream'?'モデルの利用権限を確認してください。':'接続先を更新してください。',
+  410:'接続期限が切れました。もう一度呼んでください。',
+  413:'送信内容が大きすぎます。',
+  422:speech?'もう一度話してください。':'返事を取得できませんでした。',
+  429:'混雑または利用上限です。利用状況を確認してください。',
+  502:label==='upstream'?'OpenAI 側でエラーが発生しました。':'接続先のサーバーを確認してください。',
+  503:'こはくサーバーに接続できません。',
+  504:'応答が時間切れになりました。'
+ }
+ const message=Object.hasOwn(reason,label)?reason[label]:detail[code]||'処理に失敗しました。'
+ return Error(stage+'（'+code+'）'+message)
+}
 async function apiPost(path,body,signal){
  const res=await fetch('/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal,keepalive:path==='forget',redirect:'error',cache:'no-store'})
  if(!res.ok){
+  if(path==='ask'||path==='transcribe')throw assistantFailure(path,res)
   const errors={507:'暗号化して保存できません。保存のチェックを外すと今回のみ使用できます。',409:'保存されたキーを読み込めません。保存状態を確認してください。',401:'APIキーが無効です。キーをご確認ください。',403:'APIへのアクセスが許可されていません。',410:'接続用キーの保持期限が切れました。再設定してください。',429:'APIの利用上限または残高を確認してください。',400:'接続設定を確認してください。',404:'Realtime モデルの利用権限を確認してください。'}
   throw Error(errors[res.status]||'OpenAI に接続できません。ネットワークを確認してください。')
  }

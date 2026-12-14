@@ -65,7 +65,13 @@ public class Main extends Activity {
  }
  void leaveRoom(){client=null;synchronized(jobs){jobs.clear();}view.loadUrl(BASE+"pair");}
  static WebResourceResponse error(int code){
-  return new WebResourceResponse("text/plain","utf-8",code,"Unavailable",Collections.singletonMap("Cache-Control","no-store"),new ByteArrayInputStream(new byte[0]));
+  return error(code,null);
+ }
+ static WebResourceResponse error(int code,String label){
+  Map<String,String> headers=new HashMap<>();headers.put("Cache-Control","no-store");
+  if(label!=null&&label.matches("network|timeout|invalid|answer|incomplete|refusal|empty|upstream"))
+   headers.put("X-Kohaku-Error",label);
+  return new WebResourceResponse("text/plain","utf-8",code,"Unavailable",headers,new ByteArrayInputStream(new byte[0]));
  }
  WebResourceResponse send(String key){
   Job job; synchronized(jobs){job=jobs.remove(key);}
@@ -73,7 +79,10 @@ public class Main extends Activity {
   try{
    final HttpsURLConnection conn=job.owner.post(job.path,job.bytes);
    int code=conn.getResponseCode();
-   if(code<200||code>=300){conn.disconnect();return error(code>=400&&code<600?code:502);}
+   if(code<200||code>=300){
+    String label=conn.getHeaderField("X-Kohaku-Error");
+    conn.disconnect();return error(code>=400&&code<600?code:502,label);
+   }
    if(code==204){conn.disconnect();return new WebResourceResponse("text/plain","utf-8",new ByteArrayInputStream(new byte[0]));}
    Map<String,String> headers=new HashMap<>();headers.put("Cache-Control","no-store");headers.put("X-Content-Type-Options","nosniff");
    String lead=conn.getHeaderField("X-First-Bytes");if(lead!=null)headers.put("X-First-Bytes",lead);
