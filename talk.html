@@ -1,0 +1,50 @@
+<dialog id="hands" aria-labelledby="talkTitle">
+<button class="cross" id="handsX" aria-label="閉じる">×</button>
+<h2 id="talkTitle">リアルタイム通話</h2>
+<p class="lead" id="modeHint">声の登録は不要です。接続したら、そのまま話し続けられます。</p>
+<div id="modeTabs"><button id="directMode" aria-pressed="true">すぐ話す</button><button id="wakeMode" aria-pressed="false">声で呼ぶ</button><button id="practiceMode" aria-pressed="false">無料テスト</button></div>
+<section class="practice" hidden>
+<div class="practiceTop"><b id="matchStatus">呼びかけを登録</b><div id="stepsVoice"><i></i><i></i><i></i></div></div>
+<div id="vu"><i></i></div>
+<p id="trainInfo" aria-live="polite">「ねえ、こはく」と3回。1回ずつ、表示が変わるまで待ってください。</p>
+<div class="lineButtons"><button id="enroll">声を登録する</button><button id="eraseWake" hidden>消去</button></div>
+<label class="option"><input type="checkbox" id="keepPattern">声の特徴をこの PC に保存して次回も使う</label>
+<div class="keyLine"><label for="accuracy">呼びかけの感度</label><select id="accuracy"><option value="0">標準</option><option value="-0.12">慎重</option><option value="0.1">反応しやすい</option></select></div>
+</section>
+<section id="realBox">
+<section id="motionSetting">
+<div><label for="aiMotion"><input type="checkbox" id="aiMotion" checked>AI に表情としぐさを任せる</label><button id="tryMotion">動きを試す</button></div>
+<div class="motionLevel"><label for="motionStyle">動きの多さ</label><select id="motionStyle"><option value="vtuber">VTuber・にぎやか</option><option value="calm">控えめ</option><option value="manual">AI の指定のみ</option></select></div>
+<p>「照れながら、うなずいてからウィンクして」</p>
+</section>
+<div id="panelEntry"><div class="keyLine"><label for="access">OpenAI API キー</label><a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener noreferrer">キーを作成 ↗</a></div>
+<input id="access" type="password" autocomplete="off" spellcheck="false" placeholder="sk-…" maxlength="1024"></div><div class="keyTools" id="panelKeyTools"><label><input type="checkbox" id="panelRemember" checked>開始時にこのPCに暗号化して保存</label><button id="panelSave">今すぐ保存</button></div>
+<div class="stored" id="panelStored" hidden><span></span><button id="panelRemove">削除</button></div>
+<div class="keyLine"><label for="timbre">AI の合成音声</label><select id="timbre"><optgroup label="Irodori・PC内で合成"><option value="IroA">Irodori A・甘め</option><option value="IroB">Irodori B・やさしめ</option><option value="IroC">Irodori C・元気</option></optgroup><optgroup label="OpenAI・通話音声"><option value="marin">Marin</option><option value="shimmer">Shimmer</option><option value="coral">Coral</option></optgroup></select></div><div class="iroStatus" id="panelIro" hidden><span></span><button id="panelInstall"></button></div>
+<div class="keyLine" id="paceIro"><label for="synthPace">Irodori の合成</label><select id="synthPace"><option value="1">最速（1ステップ・音質低下）</option><option value="2">高速（2ステップ・推奨）</option><option value="4">音質優先（4ステップ）</option></select></div>
+<div class="keyLine" id="streamIro"><label for="streamMode">声の再生</label><select id="streamMode"><option value="auto">ストリーミング（自動）</option><option value="fast">ストリーミング（出だし優先）</option><option value="full">合成完了後に再生</option></select></div>
+<div class="keyLine"><label for="captionMode">字幕の表示</label><select id="captionMode"><option value="ready">合成完了後</option><option value="start">再生開始時</option><option value="early">テキスト受信時</option></select></div>
+<div class="keyLine"><label for="noiseLevel">マイクのノイズ除去</label><select id="noiseLevel"><option value="strong">強（RNNoise）</option><option value="standard">標準</option></select></div>
+<b>返事のタイミング</b>
+<div class="rhythm">
+<label><input type="radio" name="pace" value="fast" checked>テンポよく</label><label><input type="radio" name="pace" value="natural">話の流れで</label><label><input type="radio" name="pace" value="relaxed">ゆっくり</label>
+</div>
+<p id="paceHelp">短い間で返事を始めます。気軽なおしゃべり向けです。</p>
+<div class="keyLine"><label for="pauseAfter">沈黙が続いたら切断</label><select id="pauseAfter"><option value="15">15 秒後</option><option value="60" selected>1 分後</option><option value="300">5 分後</option><option value="1800">通話上限まで維持</option></select></div>
+<label class="option"><input type="checkbox" id="acceptTalk"><span id="noticeLive"></span></label>
+</section>
+<p id="voiceIssue" role="alert"></p>
+<button id="arm">通話を開始</button>
+<p class="foot" id="footTalk">会話は最長30分。保存したキーは削除できます。</p>
+<section id="poseLab" hidden>
+<div class="poseHead"><h2 id="poseTitle">こはくの表情としぐさ</h2><button id="poseBack" aria-label="通話設定に戻る">×</button></div>
+<p>好きな組み合わせを試せます。通話料はかかりません。</p>
+<h3 id="faceTitle"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9 9v1m6-1v1m-6 4q3 4 6 0"/></svg>表情</h3>
+<div class="choices" id="faceOptions" role="group" aria-labelledby="faceTitle"></div>
+<h3 id="moveTitle"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4q0 9 8 9-8 0-8 9 0-9-8-9 8 0 8-9zM19 2v7m-3.5-3.5h7"/></svg>しぐさ</h3>
+<div id="moveGroups" role="group" aria-label="しぐさの種類"></div>
+<div class="choices" id="moveOptions" role="group" aria-labelledby="moveTitle"></div>
+<div class="poseControls"><button id="poseReplay"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10a8 8 0 1 1 2 8M4 4v6h6"/></svg>もう一度見る</button>
+<button id="poseDemo" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4v16l13-8z"/><rect x="5" y="5" width="14" height="14" rx="2"/></svg><span id="sampleTitle">連続デモ</span></button></div>
+</section>
+</dialog>

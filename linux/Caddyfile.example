@@ -1,0 +1,10 @@
+kohaku.example.com {
+    handle /v1/* {
+        reverse_proxy 127.0.0.1:18760 {
+            flush_interval -1
+        }
+    }
+    handle {
+        respond 404
+    }
+}

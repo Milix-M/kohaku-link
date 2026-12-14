@@ -1,0 +1,115 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 10% 0,#533963,transparent 64%),linear-gradient(140deg,#282543,#12152e);min-height:100svh;color:#fff3f4;font:15px/1.65 sans-serif;display:grid;place-items:center;padding:28px 20px}
+main{max-width:420px;width:100%}header{display:flex;gap:10px;align-items:center;font-size:12px;color:#ffd1cf;font-weight:700;letter-spacing:.16em}h1{font-size:27px;margin:20px 0 7px}p{margin:5px 0 20px;color:#e0dcee}button,input{width:100%;font:inherit;border:0;border-radius:15px;padding:13px 16px}button{font-weight:700;background:linear-gradient(115deg,#ffebc5,#ffc9dc);color:#352844;cursor:pointer}button:disabled{opacity:.65}#scan{display:flex;justify-content:center;align-items:center;gap:9px}
+section{position:relative}video{display:block;border-radius:20px;width:100%;aspect-ratio:4/3;max-height:40vh;object-fit:cover;margin:0 0 12px}summary{margin-top:18px;padding:12px 0;list-style-position:inside;text-align:center;color:#eee4fb}form{background:#ffffff0b;border:1px solid #ffffff29;border-radius:20px;padding:16px}label{display:block;font-size:13px;color:#e4e6ff}input{display:block;margin:4px 0 13px;background:#171732aa;color:white;border:1px solid #fffeff40;font-size:16px;padding:10px 13px}#pin{font-family:monospace;text-transform:uppercase}small{display:block;margin-top:23px;color:#c3b9db;font-size:12px}#msg{color:#ffe3b6;font-size:14px;margin:9px 0 0}svg{flex:none}#msg:empty{display:none}
+[hidden]{display:none!important}main{min-width:0}h1{font-size:25px}p{font-size:14px;margin-bottom:15px}
+#options{min-width:0}#saveRow{display:flex;gap:8px;align-items:center;margin-top:12px}#remember{margin:0;width:18px;height:18px;accent-color:#ffd1d9}
+#saved{padding:12px 14px;margin-bottom:12px;border:1px solid #dcd4ff55;background:#7977ae29;border-radius:17px}#savedUrl{display:block;overflow-wrap:anywhere;color:#dfd9ff;font-size:13px;margin:0 0 8px}
+#savedActions{display:flex;gap:8px}#saved button{font-size:14px;padding:9px 8px}#clear{background:#393756;color:#fff;width:38%}
+#manual summary{cursor:pointer;margin-top:5px}#scan{min-height:48px}#scan.alt{background:#665a833d;color:white;border:1px solid #e3daff60}
+#tabs{display:flex;gap:4px;padding:4px;border-radius:14px;background:#12142d88;margin-bottom:12px}#tabs button{font-size:13px;padding:7px 5px;border-radius:11px;background:transparent;color:#dad5ec}#tabs [aria-pressed=true]{background:#60577c;color:#fff}
+#tip{font-size:12px;color:#c9c3df;margin-bottom:12px}input{min-width:0}small{margin:13px 0}
+@media(orientation:landscape) and (max-height:540px){body{padding:12px 20px}main{max-width:800px;display:grid;grid-template-columns:0.9fr 1.1fr;column-gap:24px;align-items:start}#intro{position:sticky;top:12px}h1{font-size:22px;margin-top:9px}p{font-size:13px;margin:0}small{margin-top:10px}summary{margin:0;padding:7px 0}form{padding:9px 12px}form input{margin:0 0 6px;padding:6px 10px}form button{padding:7px}video{max-height:58vh;margin:0}#tabs{margin-bottom:6px}#tip{margin-bottom:6px}#scan{padding:9px 10px;min-height:38px}}
+</style>
+<main>
+<div id="intro"><header><svg width="43" height="43" viewBox="0 0 44 44"><rect width="44" height="44" rx="15" fill="#ffced5"/><path fill="#51375a" d="M20 6Q21 20 34 22Q21 24 20 38Q18 24 5 22Q18 20 20 6Z"/><circle cx="32" cy="12" r="3" fill="#fff"/></svg>KOHAKU　/　LINK</header>
+<h1>こはくとつながる</h1>
+<p>外出先では Linux サーバーの接続用 QR を読み取ります。自宅の LAN では Windows・Linux のどちらも使えます。</p>
+<small>ご自身のサーバーの接続情報を使ってください。通話を始めるとマイク音声が OpenAI に送られます。OpenAI の API キーはサーバーで管理します。</small>
+</div><div id="options">
+<div id="saved" hidden><strong id="savedUrl"></strong><div id="savedActions"><button id="resume">もう一度つなぐ</button><button id="clear">保存を削除</button></div></div>
+<section id="preview" hidden><video muted playsinline autoplay id="camera"></video></section>
+<button id="scan"><svg width="22" height="22" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="2"><path d="M3 9V3H9M15 3H21V9M3 15V21H9M15 21H21V15M4 12H20"/></svg><span>QR コードを読み取る</span></button>
+<div id="msg" role="alert"></div>
+<label id="saveRow"><input type="checkbox" id="remember">インターネット接続の情報をこの端末に保存</label>
+<details id="manual"><summary>接続情報を手入力</summary>
+<form id="form" autocomplete="off">
+<div id="tabs"><button type="button" id="net" aria-pressed="true">インターネット</button><button type="button" id="local" aria-pressed="false">自宅の LAN</button></div>
+<div id="internet">
+<label>サーバーの URL<input id="url" type="url" inputmode="url" placeholder="https://kohaku.example.com" autocapitalize="none" autocomplete="off" spellcheck="false" required></label>
+<label>接続トークン（43文字）<input id="token" type="password" maxlength="43" required autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+<div id="tip">Linux の --show-pair で表示したトークンを入力します。OpenAI の API キーは入力しないでください。</div></div>
+<div id="lan" hidden><label>サーバーのローカル IP<input id="ip" inputmode="decimal" placeholder="192.168.1.23" disabled required autocomplete="off"></label>
+<label>接続コード（16文字）<input id="pin" placeholder="XXXX XXXX XXXX XXXX" disabled required autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="22"></label></div>
+<button id="submitPair">接続する</button></form></details>
+</div>
+</main>
+<script src="/jsQR.js"></script><script>
+const el=k=>document.getElementById(k),video=el('camera'),msg=el('msg')
+let feed=null,timer,busy=false
+function stopScan(){
+ clearTimeout(timer);feed?.getTracks().forEach(t=>t.stop());feed=null;video.srcObject=null
+ el('preview').hidden=true;el('scan').lastElementChild.textContent='QR コードを読み取る'
+}
+addEventListener('pagehide',stopScan)
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stopScan()})
+let wan=true
+function mode(net){
+ wan=net;msg.textContent=''
+ el('net').setAttribute('aria-pressed',String(net));el('local').setAttribute('aria-pressed',String(!net))
+ el('lan').hidden=net;el('internet').hidden=!net
+ for(const id of ['url','token'])el(id).disabled=!net
+ for(const id of ['ip','pin'])el(id).disabled=net
+}
+el('net').onclick=()=>mode(true);el('local').onclick=()=>mode(false)
+function saved(){
+ const host=Kohaku.savedHost?.()||''
+ el('saved').hidden=!host;el('savedUrl').textContent=host;el('scan').classList.toggle('alt',!!host)
+}
+saved()
+el('resume').onclick=()=>connect('','',true,true)
+el('clear').onclick=()=>{
+ if(busy)return
+ if(!Kohaku.clearSaved()){msg.textContent='削除できませんでした。';return}
+ saved();msg.textContent='この端末の保存情報を削除しました。'
+}
+async function connect(ip,pin,net,restore=false){
+ if(busy)return
+ busy=true;stopScan();msg.textContent='サーバーに接続しています…'
+ const remember=net&&!restore&&el('remember').checked
+ try{
+ if(restore){
+  if(!Kohaku.resumeSaved())throw Error('保存情報を読み込めません。QR か手入力で再接続してください。')
+ }else{
+  ip=ip.trim()
+  if(net!==ip.startsWith('https://')||!Kohaku.pair(ip,net?pin.trim():pin.toUpperCase().replace(/[\s-]/g,'')))
+    throw Error(net?'HTTPS の URL と43文字のトークンを確認してください。':'LAN の IP と16文字のコードを確認してください。')
+ }
+ const key=Kohaku.stage('/hello','{}')
+ const response=await fetch('/rpc/'+key,{cache:'no-store'})
+ if(response.status===409)throw Error('別の端末が接続済みです。共有を再起動してください。')
+ if(net&&response.status===401)throw Error('トークンが一致しません。最新の接続情報を確認してください。')
+ if(response.status===429)throw Error('少し待ってから接続してください。')
+ if(!response.ok)throw Error(net?'接続できません。URL、HTTPS 証明書、サーバーの起動状態を確認してください。':'同じ LAN、接続コード、TCP 18759 の通信許可を確認してください。')
+ const info=await response.json()
+ if(info.version!==1||(net&&info.transport!=='https'))throw Error('こはくの対応サーバーを確認できません。')
+ el('pin').value='';el('token').value=''
+ if(remember&&!Kohaku.remember()){el('remember').checked=false;msg.textContent='端末に保存できませんでした。今回は保存せずに接続します。';await new Promise(r=>setTimeout(r,1600))}
+ msg.textContent='接続しました。こはくを準備中…';Kohaku.enter()
+ }catch(e){msg.textContent=e.message}finally{busy=false}
+}
+el('form').onsubmit=e=>{e.preventDefault();connect(el(wan?'url':'ip').value,el(wan?'token':'pin').value,wan)}
+el('scan').onclick=async()=>{
+ if(busy)return
+ if(feed){stopScan();return}
+ msg.textContent='';el('manual').open=false
+ try{
+ feed=await navigator.mediaDevices.getUserMedia({video:{width:{ideal:640},height:{ideal:480},facingMode:{ideal:'environment'}},audio:false})
+ video.srcObject=feed;el('preview').hidden=false;await video.play()
+ el('scan').lastElementChild.textContent='読み取りを中止'
+ const c=document.createElement('canvas'),g=c.getContext('2d',{willReadFrequently:true})
+ function read(){
+  if(!feed)return
+  if(video.readyState>1){
+   c.width=Math.min(640,video.videoWidth);c.height=Math.round(c.width*video.videoHeight/video.videoWidth)
+   g.drawImage(video,0,0,c.width,c.height)
+   const result=jsQR(g.getImageData(0,0,c.width,c.height).data,c.width,c.height,{inversionAttempts:'dontInvert'})
+   if(result?.data){const parts=result.data.split('|');if(parts.length===3&&['KOH1','KOH2'].includes(parts[0])){connect(parts[1],parts[2],parts[0]==='KOH2');return}}
+  }
+  timer=setTimeout(read,240)
+ }
+ read()
+ }catch{stopScan();msg.textContent='カメラが使えません。手入力でも接続できます。';el('manual').open=true}
+}
+</script></html>

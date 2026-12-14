@@ -1,0 +1,128 @@
+#keyEntry,#panelEntry,.keyTools,#panelRemove,#homeRemove,#fullRoom,#toDesk,#homeStored,#panelStored,.synthOnly #confirmCall,.synthOnly #quickStart,#sparks,#glints{display:none!important}
+#pcBadge{color:#b6eada;font-size:12px;margin:5px 0}
+body:not(.synthOnly) #pcBadge{display:none}
+#sayRow:not([hidden]){display:flex;align-items:center;gap:6px;margin-top:7px}
+#phrase{flex:1;min-width:0;height:38px;padding:0 10px;border-radius:12px;background:#10102f77;color:#fff;border:1px solid #ffffff44;font-size:14px}
+#phrase::placeholder{color:#ffffffc0}
+#readLine{background:#ffe2d6;color:#36233e;border-radius:12px;font-size:13px;font-weight:bold;padding:10px 11px;flex:none}
+#readLine:disabled{opacity:.55}
+#callHome,#liveInputs,#dock,#subtitle,#voiceBar{backdrop-filter:none!important;background-color:#1f1c40ec}
+#dock{opacity:1!important;pointer-events:auto!important;transform:translateX(-50%)!important}
+#cat{filter:none!important}
+#hands{max-height:94dvh;overflow-y:auto}
+#homeNote{font-size:12px}
+#liveInputs{white-space:nowrap}
+#voiceBar #noiseNow:disabled{display:none}
+@media(max-width:680px){
+.ready #homeColumn{top:58px;bottom:65px}
+.ready #cat{top:9%;height:min(63vh,99vw);left:62%}
+.ready #roomClock{font-size:min(13vw,10vh)}
+#callHome{padding:13px 14px;max-height:53vh;flex-shrink:1}
+#callHome h2{font-size:16px}
+#confirmCall{font-size:11px;margin-top:7px}
+#quickStart{min-height:40px;margin-top:6px}
+body:not(.ready) #liveInputs{top:76px}
+body:not(.ready) #subtitle{bottom:13%;max-width:92vw;font-size:17px}
+body:not(.ready) #dial{top:20%;left:4%}
+body:not(.ready) #roomClock{font-size:13vw}
+#voiceBar:not([hidden]){font-size:11px;left:2%;width:96%;justify-content:space-between;max-height:70px;gap:3px}
+#voiceBar button{font-size:12px;padding:8px}
+#voiceBar #waveLive{display:none}
+}
+@media(max-height:480px){
+.ready #homeColumn{top:3%;bottom:16%;width:46%;left:3%}
+.ready #cat{height:99vh;left:76%;top:auto;bottom:0}
+#callHome{max-height:80vh}
+#dock{bottom:4px}
+}
+#phrase{font-size:16px}
+#dock{bottom:9px!important;padding:4px}
+#dock button{font-size:13px;padding:9px 13px}
+#voiceBar{transition:none}
+@media(max-aspect-ratio:1/1){
+.ready #cat{left:58%;top:9%;height:min(63vh,111vw);mask-image:linear-gradient(black 92%,transparent)}
+.room:not(.ready) #cat{height:min(72vh,152vw);bottom:0;left:50%}
+body:not(.ready) #dial{translate:none;left:5%;top:max(124px,16vh);width:90%;text-align:center}
+body:not(.ready) #roomClock{font-size:min(16vw,9vh)}
+body:not(.ready) #calendarDay{font-size:14px}
+body:not(.ready) #subtitle{bottom:max(75px,10%);padding:.55em .9em;max-height:22vh;overflow:auto}
+}
+@media(max-height:480px) and (orientation:landscape){
+.ready #cat{left:75%;height:94vh}
+.ready #homeColumn{bottom:52px;top:8px;left:3%;width:46%}
+#voiceBar:not([hidden]){max-width:55%;flex-wrap:wrap}
+#liveInputs,body:not(.ready) #liveInputs{top:7px;right:2%;transform:none;font-size:11px}
+#dock{bottom:5px!important;left:26%}
+#callHome{max-height:100%;padding:10px 12px}
+#callTitle h2{font-size:15px}
+#voiceChoice{margin-top:5px}
+#subtitle{bottom:17%;left:26%;max-width:46vw;font-size:16px;max-height:30vh}
+}
+/* Fit both orientations without a WebView reload. Keep controls outside the subtitle. */
+#devicePanel{max-height:94dvh;overflow-y:auto}
+#rotation{min-height:36px}
+#callHome{overscroll-behavior:contain}
+#subtitle{overflow-y:auto;overflow-wrap:anywhere}
+#readLine{min-width:72px}
+#speedLine{flex-wrap:wrap}
+@media(orientation:portrait){
+.ready #homeColumn{top:58px;bottom:66px;width:92%;left:4%;justify-content:space-between}
+.ready #dial{width:46%;text-align:left}
+.ready #roomClock{font-size:min(13vw,10vh)}
+.ready #cat{height:min(66vh,112vw);left:57%;top:10%;bottom:auto}
+.ready #callHome{width:min(436px,100%);align-self:center;max-height:52dvh}
+body:not(.ready) #subtitle{top:auto;max-height:19dvh;bottom:75px}
+body:not(.ready) #calendarDay{justify-content:center}
+}
+@media(orientation:landscape) and (max-height:640px){
+.ready #dial{display:none}
+.ready #homeColumn{left:2.5%;width:46%;top:6px;bottom:54px;justify-content:center}
+.ready #cat,.room:not(.ready) #cat{top:auto;left:74%;bottom:-3vh;height:96dvh}
+#callHome{width:100%;max-height:100%;padding:10px 13px}
+#dock{bottom:6px!important;left:25.5%}
+#liveInputs,body:not(.ready) #liveInputs{top:6px;right:2%;left:auto;transform:none;font-size:11px}
+#voiceBar:not([hidden]){max-width:51%;flex-wrap:wrap;left:6px;top:6px;height:auto;gap:4px;justify-content:center}
+#voiceBar button{padding:7px 10px;font-size:12px}
+#voiceBar #waveLive{display:none}
+body:not(.ready) #dial{display:block;left:3.5%;top:22%;text-align:left;width:43%;translate:none}
+body:not(.ready) #roomClock{font-size:14vh}
+body:not(.ready) #calendarDay{font-size:3.5vh}
+body:not(.ready) #subtitle{top:auto;left:25.5%;bottom:58px;max-height:31dvh;max-width:46%;font-size:clamp(14px,3.8vh,19px);padding:8px 12px}
+#confirmCall{font-size:11px;margin-top:5px}#quickStart{min-height:36px;margin-top:6px}
+}
+@media(orientation:landscape) and (max-width:720px){
+#talkToggle span{font-size:11px}#callHome h2{font-size:14px}
+#voiceChoice label{display:none}#callHome #speedLine{font-size:11px}
+.ready #homeColumn{width:48%}#callHome{padding:8px}
+#voiceBar #voiceState{min-width:0}#voiceBar #where{display:none}
+}
+@media(max-height:360px) and (orientation:landscape){
+#voiceChoice{margin-top:5px}#callHome h2{font-size:14px}
+#callHome #speedLine{font-size:10px;margin-top:2px}
+#sayRow:not([hidden]){margin-top:3px}
+#dock{padding:2px}#dock button{padding:8px}
+.ready #homeColumn{bottom:48px}
+#voiceBar #where{display:none}
+}
+html,body.room{max-width:100vw;overscroll-behavior:none}
+body.room #devicePanel,body.room #hands{box-sizing:border-box;width:min(500px,94vw);max-width:94vw}
+#devicePanel #deviceClose,#hands #handsX{z-index:10;position:absolute;top:7px;right:10px;float:none;width:44px;height:44px;padding:0;display:grid;place-items:center;pointer-events:auto;color:#423457;border-radius:50%;font-size:28px}
+#deviceTitle,#talkTitle{padding-right:42px}
+#devicePanel #rotation{min-width:122px;padding:6px 8px;color:#423457;background:#eee7f2;border-radius:12px;font-size:15px;border:0}
+html:has(body.room){height:100%;width:100%;overflow:hidden}
+body.room{position:fixed;inset:0;width:100vw;height:100dvh}
+body.room main{overflow:hidden}
+body.room dialog[open]{position:fixed;inset:50dvh auto auto 50vw;transform:translate(-50%,-50%);margin:0}
+@media (orientation:portrait){
+ #replyProgress{top:117px}
+ body:has(#replyProgress:not([hidden])):not(.ready) #dial{top:max(190px,25vh)}
+}
+@media (orientation:portrait) and (max-height:759px){
+ body:has(#replyProgress:not([hidden])):not(.ready) #dial{top:185px;display:flex;gap:12px;align-items:center;justify-content:center}
+ body:has(#replyProgress:not([hidden])):not(.ready) #roomClock{font-size:23px;margin:0}
+ body:has(#replyProgress:not([hidden])):not(.ready) #calendarDay{font-size:13px;margin:0}
+ body:has(#replyProgress:not([hidden])):not(.ready) #dial :is(#conditions,#upcoming){display:none}
+}
+@media (orientation:portrait) and (max-height:600px){
+ body:has(#replyProgress:not([hidden])):not(.ready) #dial{visibility:hidden}
+}

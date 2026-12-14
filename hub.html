@@ -1,0 +1,46 @@
+<section id="resident" aria-label="こはく アシスタント">
+ <div class="hubHead"><div class="hubBrand"><svg viewBox="0 0 24 24"><path d="M11 2q0 9 9 9-9 0-9 10 0-10-9-10 9 0 9-9Zm8 0v6m-3-3h6"/></svg>こはく<button id="moodButton" title="こはくの手帳を開く">穏やか</button></div><button id="hubSettings">常駐設定</button></div>
+ <button id="hubNext" title="予定と通知を開く"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v5m10-5v5M3 11h18"/></svg><span></span><i>›</i></button>
+ <div id="shortcuts">
+  <button data-page="alerts"><svg viewBox="0 0 24 24"><circle cx="12" cy="14" r="8"/><path d="M12 10v4l3 2M9 2h6m2 5 3-3"/></svg>タイマー</button>
+  <button data-page="shopping"><svg viewBox="0 0 24 24"><path d="M2 3h3l3 13h11l3-9H6"/><circle cx="10" cy="20" r="1"/><circle cx="18" cy="20" r="1"/></svg>リスト</button>
+  <button data-page="facts"><svg viewBox="0 0 24 24"><path d="M5 4a36 36 0 0 1 14 0v17l-7-5-7 5Z"/></svg>記憶</button>
+  <button id="research"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>調べもの</button>
+  <button id="hubTalk"><svg viewBox="0 0 24 24"><path d="M3 10v4m4-8v12m5-15v18m5-15v12m4-8v4"/></svg>通話</button>
+ </div>
+ <button id="resultChip" hidden>調べものが終わったよ　›</button>
+ <div id="hubEntry"><button id="cameraAsk" aria-label="写真を見せる" title="写真を見せる"><svg viewBox="0 0 24 24"><path d="M2 7h5l2-3h6l2 3h5v13H2Z"/><circle cx="12" cy="13" r="4"/></svg></button><input maxlength="420" placeholder="今日のできごとを話そう" aria-label="こはくにお願い" id="hubText"><button id="hubSend" aria-label="送信"><svg viewBox="0 0 24 24"><path d="m4 12 16-8-5 16-4-6-7-2Zm7 2 9-10"/></svg></button></div>
+ <button id="hubMic"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 1 0 14 0m-7 7v4"/></svg><span>話しかける</span></button>
+ <div id="afterTalk" hidden><button id="laterDay">また明日</button> <button id="endDay">この話はおしまい</button></div>
+ <div role="status" id="hubInfo">常駐中・文字とタッチで操作できます</div>
+</section>
+<dialog id="hubBook" aria-labelledby="bookTitle">
+ <div class="hubHead"><h2 id="bookTitle">こはくのノート</h2><button id="bookClose" aria-label="閉じる">×</button></div>
+ <nav id="bookTabs"><button data-page="alerts">通知</button><button data-page="shopping">買い物</button><button data-page="todos">タスク</button><button data-page="facts">記憶</button><button data-page="settings">設定</button></nav>
+ <button id="openDays" hidden>思い出・声かけの設定　›</button>
+ <div id="bookPage">
+  <div id="timerPresets"><button data-sec="60">1分</button><button data-sec="180">3分</button><button data-sec="300">5分</button><button data-sec="600">10分</button></div>
+  <div id="bookWhen"><select id="bookKind" aria-label="通知の種類"><option value="reminder">予定</option><option value="alarm">アラーム</option></select><input type="datetime-local" id="bookAt" aria-label="日時"></div>
+  <div class="bookAdd"><input id="bookItem" maxlength="100"><button id="bookSave">追加</button></div>
+  <div id="bookList"></div>
+  <p id="bookTip"></p>
+ </div>
+ <div id="hubOptions" hidden>
+  <b id="hubKey">AI の設定</b>
+  <p>声の認識は呼びかけかタップの後、周囲の音を含む一発話を OpenAI に送ります。自由会話では発言、保存した記憶と最近の会話も送ります。API 利用料がかかります。待機中の声とカメラ映像は送りません。写真は送信を選んだ1枚だけです。</p>
+  <label><input id="hubCloud" type="checkbox">音声認識と AI 会話を有効にする</label>
+  <label><input id="hubWake" type="checkbox">「ねえ、こはく」で呼ぶ</label>
+  <label><input id="hubFollow" type="checkbox">返事の後も15秒間、次の発話を受け付ける</label>
+  <label><input id="hubSpeak" type="checkbox">Irodori で読み上げる</label>
+  <label><input id="hubReturn" type="checkbox">カメラで動きを検知したら今日の予定を表示</label>
+  <details id="hubHardware"><summary>カメラ・マイク・スピーカーの確認</summary>
+   <div class="hubHead"><video id="hubPreview" muted playsinline autoplay></video><div><small id="hubHardwareInfo"></small><meter min="0" max="1" value="0" id="hubLevel" aria-label="マイク入力"></meter><button id="hubTone">試験音を鳴らす</button></div></div>
+  </details>
+  <p id="wakeState"></p>
+  <div class="bookActions"><button id="hubTrain">呼びかけを登録</button><button id="hubKeySetup">声・API 設定</button></div>
+  <p>呼びかけたら合図の後に用件を話してください。声の登録は本人認証ではありません。端末の利用中は近くの人も操作できます。Android の音声合成は接続先のサーバーへ文章を送ります。</p>
+ </div>
+ <div role="status" id="bookStatus"></div>
+</dialog>
+<dialog id="hubRing"><b id="alarmText"></b><div class="bookActions"><button id="snooze">5分後に再通知</button><button id="ringStop">止める</button></div></dialog>
+<dialog id="proposal"><b id="proposalTitle"></b><p id="proposalText"></p><div class="bookActions"><button id="proposalCancel">見送る</button><button id="proposalAdd">追加する</button></div></dialog>

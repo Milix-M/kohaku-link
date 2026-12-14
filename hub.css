@@ -1,0 +1,92 @@
+#resident,#backHome{display:none}
+body.room.ready.hubHome #resident{display:block}
+body.room.ready.hubHome #callHome{display:none!important}
+body:not(.hubHome) #backHome{display:inline-block;padding:5px 10px;border-radius:15px;background:#ffffff20;color:white;margin-bottom:9px;font-size:13px}
+#resident{pointer-events:auto;position:relative;z-index:6;border:1px solid #ffffff42;border-radius:26px;padding:19px 20px 16px;background:linear-gradient(132deg,#262848f2,#181932e8);color:#fff;box-shadow:0 14px 45px #14133735;overflow:auto;scrollbar-width:thin}
+#resident button,#hubBook button,#hubRing button{font:inherit;cursor:pointer;border:0;color:inherit;background:none;white-space:nowrap;text-decoration:none}
+#resident svg{flex:none;width:21px;height:21px;stroke:currentColor;fill:none;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.75}
+.hubHead,.hubBrand,#hubEntry,#resident #hubMic,#resident #hubNext,.bookActions,.bookAdd,#bookWhen,#bookTabs,#timerPresets,.bookRow{display:flex;align-items:center;gap:8px}
+.hubHead,.bookRow{justify-content:space-between}
+.hubBrand{font-size:21px;font-weight:bold}
+.hubBrand svg{color:#ffdfab}
+#resident #hubSettings{font-size:13px;background:#ffffff14;padding:7px 12px;border-radius:20px}
+#resident #hubNext{width:100%;min-height:40px;margin:7px 0;color:#e8def6;font-size:14px;padding:0;text-align:left}
+#hubNext span{overflow:hidden;text-overflow:ellipsis}
+#resident #hubNext svg{width:16px;color:#f6cddc}
+#hubNext i{margin-left:auto;font:22px sans-serif}
+#shortcuts{display:grid;grid-template-columns:repeat(4,1fr);gap:7px}
+#shortcuts button{background:#ffffff0d;border-radius:14px;font-size:12px;display:flex;flex-direction:column;align-items:center;padding:11px 0 9px;gap:6px;border:1px solid #ffffff1f}
+#shortcuts svg{color:#ffdfad}
+#shortcuts button:nth-child(2) svg{color:#bde8e5}
+#shortcuts button:nth-child(3) svg{color:#fccee1}
+#shortcuts button:nth-child(4) svg{color:#cfceff}
+#resident button:hover,#hubBook button:hover{background-color:#ffffff23;filter:brightness(1.12)}
+#hubEntry{margin:13px 0 10px;border:1px solid #ffffff4a;border-radius:14px;padding:0 5px 0 12px;background:#0e102a55}
+#hubEntry:focus-within{border-color:#ffd9e7}
+#hubEntry input{flex:1;background:none;color:white;font:inherit;font-size:14px;min-width:0;outline:none;border:0;padding:11px 0}
+#hubEntry input::placeholder{color:#ddd6ed}
+#hubEntry button{padding:7px;color:#ffdfce;display:flex}
+#resident #hubMic{width:100%;padding:12px 5px;border-radius:24px;justify-content:center;background:linear-gradient(110deg,#ffe7c3,#ffcfe0);color:#3f2643;font-weight:700}
+#resident #hubMic.active{background:#b6f3e8}
+#hubInfo{font-size:12px;line-height:1.4;color:#d9d3eb;text-align:center;margin-top:9px;overflow-wrap:anywhere}
+#hubBook,#hubRing{box-sizing:border-box;background:#fcfaff;color:#352847;border-radius:23px;padding:20px;width:min(452px,95vw);max-height:92dvh;overflow:auto;font-size:14px;line-height:1.55}
+#hubBook h2{margin:0;font-size:19px}
+#hubBook #bookClose{font:22px sans-serif;width:35px;height:35px;background:#ede6f3;border-radius:50%}
+#bookTabs,#timerPresets,.bookAdd,#bookWhen,.bookActions{margin:12px 0;gap:5px}
+#bookTabs button,#timerPresets button,.bookActions button,#bookSave,.bookRow button{background:#eee8f6;padding:9px 5px;border-radius:12px;font-size:13px;flex:1}
+#bookTabs button[aria-pressed=true],#hubBook #bookSave,#hubRing #ringStop{color:white;background:#644881}
+#bookItem,#bookAt,#bookKind{min-width:0;flex:1;border:1px solid #d6c8e7;background:white;color:#302346;font:inherit;padding:8px;border-radius:10px}
+#bookKind,#hubBook #bookSave,.bookRow button{flex:none;padding:8px 12px}
+.bookRow{padding:9px 0;border-bottom:1px solid #e5ddec;overflow-wrap:anywhere}
+#hubBook p,#bookStatus{margin:8px 0;color:#6b587d;font-size:13px}
+#hubOptions label{display:flex;align-items:center;gap:8px;padding:7px 0}
+#hubOptions input{accent-color:#684680;width:18px;height:18px;flex:none}
+#hubRing{text-align:center;font-size:20px;overflow-wrap:anywhere}
+#bookList{overflow-wrap:anywhere}
+#hubBook [hidden],#resident[hidden]{display:none!important}
+@media(orientation:portrait){
+ .ready #resident{align-self:center;width:min(436px,100%);max-height:50dvh}
+ .ready.hubHome #subtitle{top:17%;max-height:22vh;overflow:auto}
+}
+@media(max-height:685px),(max-width:480px){
+ #resident{padding:11px 13px;border-radius:19px}
+ #shortcuts button{padding:7px 0;gap:3px}
+ #resident #hubNext{min-height:30px;margin:3px 0;font-size:13px}
+ #hubEntry{margin:8px 0}
+ #resident #hubMic{padding:9px 4px;font-size:15px}
+ #hubInfo{margin-top:5px}
+ .hubBrand{font-size:18px}
+}
+@media(orientation:landscape) and (max-height:540px){
+ body.ready.hubHome #homeColumn{top:3%;bottom:13%;width:45vw;left:3%;gap:6px;justify-content:center}
+ body.ready.hubHome #dial{display:flex;align-items:center;gap:12px}
+ body.ready.hubHome #roomClock{font-size:10vh}
+ body.ready.hubHome #calendarDay,body.ready.hubHome #upcoming{display:none}
+ body.ready.hubHome #conditions{font-size:13px;max-width:23vw;white-space:normal}
+ body.ready.hubHome #subtitle{right:2%;left:auto;max-width:47%;max-height:30vh;overflow:auto;bottom:14%;transform:none;translate:none}
+ #resident{max-height:100%;flex-shrink:1}
+}
+@media(orientation:landscape) and (max-height:410px){
+ body.ready.hubHome #dial{display:none}
+ #resident{padding:6px 10px}
+ #shortcuts button{padding:5px 0}
+ #hubEntry{margin:5px 0}
+}
+#hubBook,#hubRing{pointer-events:auto}
+@media (orientation:portrait){
+ body.ready.hubHome #roomClock{font-size:min(11.5vw,8vh)}
+ body.ready.hubHome #calendarDay{font-size:3.2vw}
+ body.ready.hubHome #dial{z-index:2;max-width:41vw;text-shadow:0 2px 5px #161533}
+ body.ready.hubHome #cat{height:min(63vh,92vw);top:10%;left:67%;bottom:auto}
+ body.ready.hubHome #conditions{font-size:12px;white-space:normal;text-align:left}
+ body.ready.hubHome #subtitle{top:32%;max-height:15vh;left:4%;right:auto;bottom:auto;transform:none;translate:none;font-size:15px}
+}
+#proposal{pointer-events:auto;box-sizing:border-box;background:#fcfaff;color:#352847;padding:22px;border-radius:22px;max-width:min(400px,93vw);width:100%;font-size:16px;overflow-wrap:anywhere}
+#proposal button{border:none;color:#352847;padding:12px;border-radius:18px}
+#proposal #proposalAdd{background:#644881;color:white}
+#hubHardware{margin:8px 0;background:#eee9f7;padding:10px;border-radius:13px}
+#hubHardware summary{cursor:pointer;font-weight:bold}
+#hubHardware .hubHead{margin-top:8px;justify-content:flex-start}
+#hubPreview{width:40%;aspect-ratio:4/3;object-fit:cover;transform:scaleX(-1);border-radius:10px;background:#211f42}
+#hubLevel{width:100%;display:block;height:16px}
+#hubHardware #hubTone{font-size:13px;background:#674889;color:white;border-radius:10px;padding:7px 10px}

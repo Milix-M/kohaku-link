@@ -1,0 +1,17 @@
+[Unit]
+Description=Kohaku Link voice server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+RuntimeDirectory=kohaku-link
+RuntimeDirectoryMode=0700
+UMask=0077
+ExecStart=%h/.local/bin/kohaku-server --pair-file %t/kohaku-link/connection.txt
+Restart=on-failure
+RestartSec=15
+NoNewPrivileges=true
+
+[Install]
+WantedBy=default.target

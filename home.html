@@ -1,0 +1,12 @@
+<section id="callHome" aria-labelledby="homeTitle">
+<button id="backHome">‹ 常駐に戻る</button>
+<div id="callTitle"><h2 id="homeTitle"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10v4m4.5-8v12M12 2v20m4.5-15v10m4.5-7v4"/></svg>リアルタイム通話</h2>
+<button id="talkToggle"><svg viewBox="0 0 24 24"><path d="M3 7h4m4 0h10M3 17h10m4 0h4"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="17" r="2"/></svg><span>通話設定</span></button></div>
+<div id="voiceChoice"><label for="homeVoice">こはくの声</label><select id="homeVoice"></select><button id="tryIro" hidden>▶ 試聴</button></div><div class="iroStatus" id="homeIro" hidden><span></span><button id="homeInstall"></button></div>
+<div class="iroStatus" hidden id="speedLine"><span id="speedInfo" role="status"></span><button id="speedRun" title="「お茶にしよっか？」をこのPCで合成して測る">速度テスト</button></div>
+<div id="keyEntry"><input id="quickKey" aria-label="OpenAI API キー" placeholder="OpenAI API キー" autocomplete="off" spellcheck="false" type="password" maxlength="1024"><a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener noreferrer">キーを取得 ↗</a></div>
+<div class="keyTools" id="homeKeyTools"><label><input type="checkbox" id="homeRemember" checked>開始時にこのPCに暗号化して保存</label><button id="homeSave">今すぐ保存</button></div>
+<div class="stored" id="homeStored" hidden><span></span><button id="homeRemove">削除</button></div><label id="confirmCall"><input type="checkbox" id="quickAccept"><span>開始後の音声（周囲の音を含む）を OpenAI に送信し、API 料金がかかることを確認しました。</span></label>
+<p id="homeNote" role="status"></p>
+<button id="quickStart"><svg viewBox="0 0 24 24"><path d="M5 2.8h3a1.4 1.4 0 0 1 1.4 1.1l.8 3.5a1.5 1.5 0 0 1-.4 1.5l-1.6 1.6a15 15 0 0 0 5.3 5.3l1.6-1.6a1.5 1.5 0 0 1 1.5-.4l3.5.8a1.4 1.4 0 0 1 1.1 1.4v3a2 2 0 0 1-2.2 2C10 20 4 14 3 5a2 2 0 0 1 2-2.2Z"/></svg><span>通話を開始</span></button>
+</section>

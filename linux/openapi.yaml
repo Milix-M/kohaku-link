@@ -1,0 +1,332 @@
+openapi: 3.0.3
+info:
+  title: Kohaku Link WAN API
+  version: 1.12.0
+  description: |
+    個人用 HTTPS API。Android 等のネイティブクライアントから利用します。
+    全操作で Authorization ヘッダーに Bearer と43文字の WAN トークンを指定します。
+    クエリ、Origin ヘッダー、ブラウザの CORS は利用できません。
+    POST は Content-Type を application/json とし、UTF-8 で送信します。
+    同時処理は6件まで、1分間に合計180件、通話接続と調べものはそのうち合計6件までです。
+servers:
+  - url: https://kohaku.example.com
+security:
+  - wanToken: []
+paths:
+  /v1/assistant/transcribe:
+    post:
+      operationId: transcribeOneTurn
+      summary: 呼びかけ後の一発話を日本語で文字化
+      description: 通話許可が必要です。realtime/sessions の一時 ID を使用し、WebRTC 接続は行いません。発話を OpenAI へ転送します。本文は最大1100000バイトです。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id, pcm]
+              properties:
+                id: {$ref: '#/components/schemas/ID'}
+                pcm: {type: string, format: byte, description: 16 kHz モノラル符号付き16 bit little-endian 生 PCM 0.1〜25秒を Base64 で表します。}
+      responses:
+        '200':
+          description: 認識結果
+          content:
+            text/plain:
+              schema: {type: string}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/assistant/journal:
+    post:
+      operationId: syncJournal
+      summary: 暗号化済み手帳の取得と更新
+      description: 本文は250000バイトまで。box 単独で読み取り、更新時は取得時の revision と新しい blob を添付。通話許可は不要です。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [box]
+              properties:
+                box: {type: string, pattern: '^[0-9a-f]{64}$', description: 16バイトの共有鍵の SHA-256 を小文字の十六進数で表した値}
+                revision: {type: integer, format: int64, minimum: 0}
+                blob: {type: string, format: byte, description: 12バイトの IV と AES-128-GCM 暗号文と16バイトのタグ。合わせて180000バイトまでを Base64 化}
+      responses:
+        '200':
+          description: 未登録なら Revision は 0 で Blob は空文字
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  Revision: {type: integer, format: int64}
+                  Blob: {type: string, format: byte}
+        '409': {description: 更新の競合。再取得し統合してから再試行してください。}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/assistant/explore:
+    post:
+      operationId: explore
+      summary: 通話許可と一時 ID を使い OpenAI でウェブ検索
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id, line]
+              properties:
+                id: {$ref: '#/components/schemas/ID'}
+                line: {type: string, description: 調査文は UTF-8 で2〜600バイト}
+      responses:
+        '200':
+          description: 調査結果と出典
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  text: {type: string}
+                  links:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        URL: {type: string, format: uri}
+                        Title: {type: string}
+        '422': {description: 出典付きの結果を取得できませんでした。}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/assistant/ask:
+    post:
+      operationId: askOneTurn
+      summary: 一回分の返事と任意の提案を取得
+      description: 通話許可が必要です。会話データは OpenAI に転送します。提案を受け取っても実行はせず、端末で内容を確認します。終了時は realtime/close を使用します。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id, line]
+              properties:
+                id: {$ref: '#/components/schemas/ID'}
+                line: {type: string, description: 発言は UTF-8 で3500バイトまで}
+                learn: {type: boolean, default: false, description: 応答に思い出の候補を追加}
+                picture: {type: string, format: byte, description: 確認済みの JPEG 1枚。縦横各640画素以下で300000バイトまでを Base64 化}
+                facts: {type: string, description: 参考情報は UTF-8 で15000バイトまで}
+                time: {type: string, example: '2026-12-15T07:30'}
+      responses:
+        '200':
+          description: 返事と端末操作の提案
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  memory: {type: string}
+                  kind: {type: string}
+                  mood: {type: string}
+                  revisit: {type: string}
+                  question: {type: string}
+                  reply: {type: string}
+                  action: {type: string, enum: [none, reminder, alarm, shopping, todos, facts]}
+                  value: {type: string}
+                  at: {type: string}
+                  expression: {type: string}
+                  gesture: {type: string}
+                  next_gesture: {type: string}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/status:
+    get:
+      summary: 接続と通話許可の確認
+      operationId: status
+      responses:
+        '200':
+          description: 認証成功
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [version, transport, calls]
+                properties:
+                  version: {type: integer, enum: [1]}
+                  transport: {type: string, enum: [https]}
+                  calls: {type: boolean}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/audio/status:
+    get:
+      summary: Irodori の起動状態
+      operationId: audioStatus
+      responses:
+        '200':
+          description: 音声合成の状態
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  State: {type: string, example: ready}
+                  Message: {type: string}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/audio/speech:
+    post:
+      summary: 日本語を音声に合成
+      operationId: speech
+      requestBody:
+        required: true
+        description: 本文上限 4096 バイト
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text, voice]
+              properties:
+                text: {type: string, minLength: 1, maxLength: 160, example: こんにちは、こはくだよ。}
+                voice: {type: string, enum: [IroA, IroB, IroC]}
+                steps: {type: integer, enum: [1, 2, 4], default: 2}
+                quick:
+                  type: boolean
+                  default: false
+                  description: progress と rolling が両方 true の場合に有効です。冒頭の短い区間から順に生成し、進捗に ramp を使います。
+                rolling:
+                  type: boolean
+                  default: false
+                  description: progress と両方を true にすると、波形を短い区間ごとに生成して順に返します。短い声は単一の A フレームです。
+                progress:
+                  type: boolean
+                  default: false
+                  description: true の場合は処理段階と PCM を多重化した形式を要求します。受信側は X-Kohaku-Stream を確認してください。
+      responses:
+        '200':
+          description: 48000 Hz モノラル、16 bit 符号付きリトルエンディアン PCM のストリーム。WAV ヘッダーなし。
+          headers:
+            X-Kohaku-Stream:
+              description: 進捗フレームを返すときだけ 1
+              schema: {type: string, enum: ['1']}
+            X-First-Bytes:
+              description: 最初の合成チャンクのバイト数
+              schema: {type: integer}
+          content:
+            application/vnd.kohaku.speech:
+              schema:
+                type: string
+                format: binary
+                description: |
+                  各フレームは ASCII タグ1バイト、本文長4バイト（符号なしビッグエンディアン）、本文の順。
+                  S は UTF-8 JSON で stage、step、steps を含みます。stage は queued、loading、text、sampling、decode、tail、window、ramp のいずれかです。
+                  window と ramp は次の A の生成開始です。step は区間番号（1 始まり）、steps は区間数です。
+                  ramp の区間長は 360、280、360、440、520、600、680、以降 760 ミリ秒です。最終区間は短くなることがあります。
+                  step と steps は段階内の現在番号と総数を表し、該当しないときは 0 です。
+                  A は1ブロック分の PCM、E は正常終了で長さ 0。E がない場合は中断として扱います。
+            application/octet-stream:
+              schema: {type: string, format: binary}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/realtime/status:
+    get:
+      summary: 通話に使うサーバー側のキーの利用可否
+      operationId: realtimeStatus
+      responses:
+        '200':
+          description: saved は通話可能、empty は無効
+          content:
+            text/plain:
+              schema: {type: string, enum: [saved, empty]}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/realtime/sessions:
+    post:
+      summary: 通話用の一時 ID を発行
+      operationId: session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, example: {}}
+      responses:
+        '200':
+          description: 90秒間有効な ID。待機中と通話中は30秒ごとに refresh を送信します。
+          content:
+            text/plain:
+              schema: {$ref: '#/components/schemas/ID'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/realtime/calls:
+    post:
+      summary: OpenAI Realtime API に音声通話の SDP オファーを送信（従量課金）
+      operationId: connectCall
+      requestBody:
+        required: true
+        description: 本文上限 64000 バイト。音声トラックとデータチャネルを用意してからオファーを作成してください。
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id, sdp, voice]
+              properties:
+                id: {$ref: '#/components/schemas/ID'}
+                sdp: {type: string, description: WebRTC の音声用 SDP。映像は非対応。}
+                voice: {type: string, enum: [IroA, IroB, IroC, marin, shimmer, coral]}
+                time: {type: string, example: '2026-12-14T18:30'}
+                pace: {type: string, enum: [fast, natural, relaxed]}
+                avatar:
+                  type: boolean
+                  default: false
+                  description: |
+                    1.9 以降で move_live2d を Realtime のツールに追加します。
+                    クライアントはデータチャネルで関数呼び出しを受け、call_id に対応する function_call_output を送ります。
+                    expression は neutral、smile、shy、surprised、worried、thinking のいずれか。
+                    gesture は none、nod、shake、tilt、bow、wink、jump、left、right のいずれか。
+                    Irodori では reply だけを読み上げ、空文字は無言の動作とします。
+                    通話音声では silent が false で音声がまだない場合、tool_choice が none の response.create を一度だけ送ります。
+                avatarVersion:
+                  type: integer
+                  enum: [1, 2]
+                  default: 1
+                  description: |
+                    avatar が true の場合に使用します。1.10 以降では 2 を指定すると上記に加え、
+                    expression に proud、pout、sleepy を追加します。
+                    gesture に giggle、sway、bounce、wink_right、cheer、lean、listen、recoil、
+                    double_take、sulk、doze、up、down、scan、peek を追加します。
+                    任意の next_gesture には gesture と同じ値を使用でき、同じ表情で順に再生します。
+                    省略または none の場合、2つ目のしぐさは再生しません。
+      responses:
+        '200':
+          description: WebRTC の SDP アンサー。IroA/B/C を指定した場合はデータチャネルの返事を音声合成 API に渡します。
+          content:
+            application/sdp:
+              schema: {type: string}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/realtime/refresh:
+    post:
+      summary: 一時 ID の有効期限を90秒間延長
+      operationId: refresh
+      requestBody: {$ref: '#/components/requestBodies/Session'}
+      responses:
+        '204': {description: 更新完了}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/realtime/close:
+    post:
+      summary: 一時 ID を破棄。通話自体はクライアントでも WebRTC を閉じて終了してください。
+      operationId: close
+      requestBody: {$ref: '#/components/requestBodies/Session'}
+      responses:
+        '204': {description: 破棄完了}
+        default: {$ref: '#/components/responses/Error'}
+components:
+  securitySchemes:
+    wanToken: {type: http, scheme: bearer, bearerFormat: base64url}
+  schemas:
+    ID: {type: string, pattern: '^[a-f0-9]{48}$'}
+  requestBodies:
+    Session:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [id]
+            properties:
+              id: {$ref: '#/components/schemas/ID'}
+  responses:
+    Error:
+      description: 400 入力不正、401 認証失敗、403 通話無効または接続条件不一致、404 非対応、405 メソッド不正、409 準備中、410 ID 失効、413 容量超過、415 形式不正、429 混雑、502 外部 API エラー。通話時は外部 API のエラーコードも返ります。
+      content:
+        text/plain:
+          schema: {type: string}

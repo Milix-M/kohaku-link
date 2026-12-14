@@ -1,0 +1,25 @@
+<dialog id="linkPanel" aria-labelledby="linkHead">
+<button id="linkClose" class="cross" aria-label="閉じる">×</button>
+<div class="linkTag">KOHAKU　/　LINK</div>
+<h2 id="linkHead">Android と接続</h2>
+<section id="linkSetup">
+<p>こはくを Android で表示し、Irodori の音声をこの PC で作ります。両方を同じ自宅の Wi-Fi に接続してください。</p>
+<label for="linkAddress">この PC のローカル IP</label>
+<input id="linkAddress" list="lanIPs" placeholder="192.168.1.23" autocomplete="off"><datalist id="lanIPs"></datalist>
+<label class="linkOpt"><input type="checkbox" id="allowCalls"><span>この PC の保存済み API キーで通話を許可する<small id="linkKeyInfo"></small></span></label>
+<p class="linkSmall">オフでも読み上げを試せます。共有中は PC のカメラとマイクを停止します。</p>
+<button class="linkAction" id="linkStart">この PC で共有を開始</button>
+</section>
+<section id="linkActive" hidden>
+<div id="linkStatus"></div>
+<div id="linkWait">
+<p>Android の「こはく Link」で下の QR コードを読み取ってください。</p>
+<div id="linkQR"></div>
+<div id="linkIP"></div><code id="linkCode"></code>
+<p class="linkSmall">手入力でも接続できます。コードはほかの人に見せないでください。</p>
+</div>
+<p id="linkDone" hidden>この画面を開いたまま、Android で話しかけてください。別の端末に切り替える場合は、共有を停止してやり直せます。</p>
+<button id="linkStop" class="linkAction">共有を停止して戻る</button>
+</section>
+<p role="alert" id="linkError"></p>
+</dialog>

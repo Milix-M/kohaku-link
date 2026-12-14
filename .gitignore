@@ -1,0 +1,47 @@
+# Secrets and device state
+.env
+.env.*
+.sign
+*.jks
+*.keystore
+*.p12
+*.pem
+*.key
+*.crt
+*.jwk
+token
+testpin
+wan-token*
+*.secret
+local.properties
+journals/
+*.log
+*.pcm
+*.wav
+*.mp3
+*.bak
+__pycache__/
+*.pyc
+# Cubism Core is supplied locally by the developer
+*live2dcubismcore*
+# Large runtime model
+*.gguf
+!voices/?.voice.gguf
+# Build outputs
+/dist/
+/linux/dist/
+*.exe
+*.zip
+*.apk
+*.class
+*.o
+*.gz
+*.built
+/guide.txt
+/check-server
+/linux/irodori-kohaku
+/android/base.html
+/android/assets/room.html
+/android/classes/
+/android/dex/
+/android/.gradle/

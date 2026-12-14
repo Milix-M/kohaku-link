@@ -1,0 +1,45 @@
+from pathlib import Path as P
+import io, tarfile, zipfile
+dest=P('dist')
+winlink=P('link-guide.txt').read_text().split('■ 必要なもの')[1].split('＝＝＝＝')[0]
+winlink=winlink.replace('Kohaku-Link.', 'Kohaku-Link-1.12.').replace('PC で合成する文章を入力','サーバーで合成する文章を入力')
+desk=P('docs/windows-guide.txt').read_text().replace('こはく Smooth','こはく Link 1.12').replace('Kohaku-Smooth.exe','Kohaku-Link-1.12.exe').replace('字幕が先に表示されます。','字幕の初期設定は「合成完了後」です。')
+desk=desk.replace("再生を予約するまでの秒数","再生予約と合成完了までの秒数")
+desk=desk.replace('高速（2ステップ）','高速（2ステップ・推奨）').replace('最速（1ステップ）','最速（1ステップ・音質低下）')
+desk=desk.replace('カメラの映像は常に PC 内で処理し、保存や送信はしません。','カメラの動きは PC 内で判定します。常駐画面で確認して送る写真だけ OpenAI に送信します。')
+winlink=winlink.replace('最速（1ステップ）','高速（2ステップ・推奨）')
+P('guide.txt').write_text(P('update-guide.txt').read_text()+'\n\n'+P('linux/WAN.txt').read_text()+'\n\n'+P('linux/README.txt').read_text()+'\n\n■ Windows を Android の接続先にする場合\n'+winlink+'\n＝＝＝＝ Windows 単体で使う場合 ＝＝＝＝\n'+desk)
+exec(P('pack.py').read_text())
+with zipfile.ZipFile(dest/'Kohaku-Link-1.12.apk') as apk:
+    mobile=apk.read('assets/room.html')
+    assert b'KOH2' in apk.read('assets/pair.html') and apk.read('assets/pair.html')==P('android/assets/pair.html').read_bytes()
+    assert mobile==P('android/assets/room.html').read_bytes()
+    assert b'id="rotation"' in mobile
+    for page in (mobile,P('talk.html.built').read_bytes()):
+        assert b'id="diary"' in page and b'companionJournal(' in page and b'id="cameraAsk"' in page
+        assert b'id="resident"' in page and b'hubStore(' in page and b"post('transcribe'" in page and b"post('ask'" in page
+        assert b'next_gesture' in page and b'avatarVersion:2' in page and b'id="poseDemo"' in page and b'id="motionStyle"' in page
+        assert b'move_live2d' in page and b'id="aiMotion"' in page and b'livePose.mix(' in page
+        assert b'id="replyProgress"' in page and b'function readSpeechFrames' in page and b'id="captionMode"' in page and b'function updateSubtitles' in page
+archive=dest/'Kohaku-Server-1.12-linux-x86_64.tar.gz'
+files={n:P('linux',n).read_bytes() for n in ('README.txt','kohaku-link.service','WAN.txt','kohaku-wan.service','Caddyfile.example','openapi.yaml')}
+files['kohaku-server']=P('linux/dist/kohaku-server').read_bytes()
+with zipfile.ZipFile('linux/engine.zip') as z:
+    for n in z.namelist():
+        if n.endswith(('.txt','.md')) or n.startswith('LICENSE-'):
+            files['licenses/'+n]=z.read(n)
+with tarfile.open(archive,'w:gz') as t:
+    for name,data in files.items():
+        info=tarfile.TarInfo('kohaku-server-1.12/'+name)
+        info.mode=0o755 if name=='kohaku-server' else 0o644
+        info.size=len(data)
+        t.addfile(info,io.BytesIO(data))
+with tarfile.open(archive) as t:
+    for member in t:
+        name=member.name.split('/',1)[1]
+        assert files[name]==t.extractfile(member).read()
+        if name=='kohaku-server': assert member.mode==0o755
+print(archive,archive.stat().st_size)
+
+for name in ['WAN.txt','openapi.yaml']:
+    (dest/('Kohaku-Server-1.12-'+name)).write_bytes(files[name])

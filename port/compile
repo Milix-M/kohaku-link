@@ -1,0 +1,13 @@
+#!/bin/bash
+set -e
+cc=x86_64-w64-mingw32-g++-posix
+if [ "$1" = link ];then
+ $cc -municode -static -s obj/*.o -o irodori-kohaku.exe
+ exit
+fi
+flags='-mavx2 -mf16c -mfma'
+case "$1" in
+ *avx512*) flags="$flags -mavx512f -mavx512bw -mavx512vl -mavx512bf16 -mavx512vnni";;
+ main.cpp) flags=;;
+esac
+$cc -Isrc -DM_SQRT1_2=0.7071067811865475244 -std=c++17 -O3 -ffp-contract=off $flags -c "$1" -o "obj/$(basename $1).o"

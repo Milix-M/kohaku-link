@@ -1,0 +1,1192 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,"><title>こはく | Irodori Link 1.12</title>
+<style>*{box-sizing:border-box}body{margin:0;color:#193f48;background:#346577;font:16px/1.6 "Yu Gothic",sans-serif;min-height:100svh;display:flex;flex-direction:column}#land{position:fixed;inset:0;width:100%;height:100%;z-index:-1}button,input{font:inherit;color:inherit;border:0;background:none;padding:0}button{cursor:pointer;font-weight:bold}button:hover{filter:brightness(.91);text-decoration:underline}button:disabled{opacity:.55}header,.row,form{display:flex;align-items:center;justify-content:space-between;gap:12px}header{padding:24px 4vw;color:white}strong{font-size:22px;letter-spacing:.1em}strong span{color:#ffe190}header button{background:#203f5559;border:1px solid #ffffff52;border-radius:30px;height:42px;padding:0 17px;font-size:14px}#settings{width:42px;font-size:23px;padding:0}main{flex:1;position:relative;min-height:360px}.info,.card{position:absolute;top:5%;z-index:2}.info{left:6vw;color:white;text-shadow:0 2px 12px #284e6866;font-weight:bold}#clock{font:600 clamp(54px,6.5vw,104px)/1.15 Arial;letter-spacing:-.045em;font-variant-numeric:tabular-nums}#weather{font-size:18px;margin-top:10px;text-shadow:inherit}.info a{font-size:11px;color:inherit}.card,.bubble,dialog,#talk{background:#fffdf4f5;border:1px solid #fff;border-radius:24px;box-shadow:0 12px 36px #173f511c}.card{right:5vw;width:clamp(220px,21vw,330px);padding:18px 22px;font-size:14px}.card b{font-size:18px}#plus,#close{font-size:21px;width:34px;border-radius:50%;background:#dfefea;color:#186c68}#plans{max-height:22vh;overflow:auto;margin:15px 0;color:#526970}#memory{border-top:1px solid #193f4824;width:100%;padding-top:14px;text-align:left;color:#277771}#actor{position:absolute;inset:0;pointer-events:none}#cat,#live{position:absolute;bottom:0;left:50%;transform:translateX(-50%);height:min(95%,40vw);width:auto}#live{width:42vw;height:100%}canvas{display:block}footer{width:min(680px,92%);margin:4px auto max(3vh,18px)}.bubble{padding:15px 25px;margin-bottom:14px;position:relative}.bubble:before{content:"";position:absolute;top:-11px;left:calc(50% - 12px);border:12px solid transparent;border-top:0;border-bottom-color:#fffdf4}small,time{color:#217a74;font-weight:bold}#caption{max-height:15vh;overflow:auto;margin-top:4px;overflow-wrap:anywhere}#talk{padding:8px;border-radius:40px;background:white}input{width:100%;min-width:0;padding:8px}#talk button{flex:none;width:46px;height:46px;color:white;border-radius:50%;background:#237871;display:grid;place-items:center;font-size:25px}#talk #mic{background:#e1f1ea;color:#186c68}#talk #mic.on{background:#ee8065;color:white}dialog{width:min(460px,94vw);color:inherit;padding:25px;background:#fffdf5}dialog::backdrop{background:#102e436b}h2{margin:0 0 20px}#close{float:right}dialog form{margin:12px 0;flex-wrap:wrap}dialog input:not([type=checkbox]){border:1px solid #bad3cd;border-radius:10px;background:white}dialog input[type=checkbox]{width:auto}dialog form button{background:#217a74;color:white;padding:8px 20px;border-radius:20px}dialog p{font-size:14px}article{display:flex;gap:12px;align-items:center;margin:10px 0;overflow-wrap:anywhere}article span{flex:1;white-space:pre-wrap}article button{padding:3px 6px}time{display:block;font-size:13px}#clear{color:#994230}
+@media(max-width:740px){header{padding:14px 4vw}main{min-height:390px}.info{left:4%;top:0;font-size:13px}#clock{font-size:42px}#weather{font-size:13px;max-width:42vw}.card{top:0;right:4%;width:45%;padding:10px 13px;font-size:12px;border-radius:16px}#plans{margin:4px 0;max-height:62px}#memory{padding-top:5px}#cat,#live{height:calc(100% - 155px);max-height:75vw}#live{width:80vw}.bubble{padding:10px 18px;font-size:14px}footer{margin-bottom:12px}}
+
+#cat{pointer-events:auto;cursor:pointer;overflow:visible;height:min(101%,47vw);width:auto;max-width:64vw;clip-path:inset(-35% -22% 0);filter:drop-shadow(0 6px 6px #26305535)}
+#actor{overflow:visible}
+body{overflow-x:hidden}
+footer,header{position:relative;z-index:3}
+footer{margin-top:-4px}
+#actions{position:absolute;bottom:5%;right:5vw;display:flex;flex-wrap:wrap;justify-content:center;gap:6px;width:clamp(220px,21vw,330px)}
+#actions button{font-size:13px;padding:8px 11px;border-radius:25px;background:#fff9f5;color:#593451;box-shadow:0 3px 8px #163e4a24}
+#actions button:hover{background:#ffd1dc;text-decoration:none;transform:translateY(-2px)}
+@media(max-width:740px){
+#cat{height:auto;width:min(102vw,calc((100svh - 430px)*1.09));min-width:270px;max-width:102vw;bottom:30px}
+#actions{bottom:0;left:0;width:100%}
+#actions button{font-size:12px}
+main{min-height:457px}
+}
+#cat{height:min(108%,55vw);max-width:56vw;clip-path:inset(-28% -50% 0);filter:none}
+#actor{overflow:clip;overflow-clip-margin:100px}
+#talk #send{background:#60517e}
+#talk #mic:not(.on),#plus,#close{background:#f4e2eb;color:#76465e}
+#memory,small,time{color:#87506c}
+body{color:#382d50;background:#232345}
+#actions button{border:1px solid #fae2e9}
+@media(max-width:740px){
+#cat{width:min(88vw,calc((100svh - 435px)*.88));min-width:254px;max-width:96vw;height:auto;max-height:none;bottom:28px}
+}
+#cat{aspect-ratio:1024/1160;clip-path:inset(-24% -32% 0);touch-action:manipulation}
+#cat canvas{position:absolute;bottom:0;left:-25%;width:150%;height:124.13793%;pointer-events:none}
+#still{width:100%;height:auto}
+#live{position:absolute;inset:auto auto 0 -25%;width:150%;height:124.13793%;max-height:none;transform:none}
+#live canvas{position:static;width:100%;height:100%}
+
+#character{width:100%;font:inherit;color:inherit;background:white;padding:9px;border:1px solid #bad3cd;border-radius:10px}
+
+#sample{font-size:13px;color:#714260;background:#fae3ec;padding:4px 12px;border-radius:24px;flex-shrink:0}
+#speaker,#rate{width:100%;font:inherit;color:inherit;background:white;padding:9px;border:1px solid #bad3cd;border-radius:10px}
+#stand{background:#fff7ee;color:#503854;border:0}
+#stand{display:flex;align-items:center;gap:7px}
+#stand:before{content:"";display:inline-block;width:16px;height:12px;border:1.8px solid currentColor;border-radius:3px;background:linear-gradient(currentColor,currentColor) 7px 5px / 7px 5px no-repeat}
+#stand[hidden],#away[hidden]{display:none!important}
+#away{position:absolute;left:50%;top:48%;transform:translate(-50%,-50%);border-radius:24px;background:#fff9edeb;padding:22px;color:#513859;text-align:center;font-size:14px;pointer-events:auto;box-shadow:0 12px 36px #173f511c}
+#away b{display:block;font-size:19px;margin-bottom:10px}
+#backHere{color:#855171;font-weight:bold}
+.two>*{flex:1}
+.cross{float:right;font-size:26px;line-height:1}
+#caption{white-space:pre-wrap}
+
+@media(max-width:700px){#stand:before{display:none}header .row{gap:4px}header button{padding:0 9px;font-size:12px}header{padding:13px 3vw}#voice{padding:0 6px}#stand{padding:0 9px}}
+@media(max-width:380px){header strong span{display:none}header strong{font-size:14px}header button{font-size:11px;padding:0 6px}#stand{padding:0 6px}}
+body.room{height:100dvh;min-height:0;overflow:hidden;display:block;background:#202441}
+body:not(.room) #roomUI,body.room :is(header,footer,#land,.card,.info,#actions){display:none}
+.room main{position:absolute;inset:0;min-height:0;pointer-events:none}
+.room #actor{overflow:visible}
+.room #cat{left:70%;bottom:-3vh;height:min(103vh,73vw);width:auto;min-width:0;max-height:none;max-width:none}
+#roomUI{position:absolute;inset:0;overflow:hidden;color:#fff;isolation:auto;font-family:"Yu Gothic UI","Meiryo",sans-serif}
+#vista,#glints,#dimmer{pointer-events:none;position:absolute;inset:0;width:100%;height:100%}
+#vista{object-fit:fill}
+#dimmer{z-index:4;transition:background 1s}
+.rest:not(.awakeUI) #dimmer{background:#0a0b25a8}
+#glints i{position:absolute;width:4px;height:4px;border-radius:100%;background:#fff9bf;box-shadow:0 0 9px 2px #ffc29799;animation:glimmer ease-in-out infinite alternate}
+@keyframes glimmer{from{opacity:0;transform:translate(6px,15px)}60%{opacity:.9}to{opacity:.05;transform:translate(-8px,-31px)}}
+#dial{position:absolute;left:7.1%;top:25%;pointer-events:none;font-weight:500;text-shadow:0 3px 22px #17214b66;transition:transform 14s ease}
+#calendarDay{display:flex;align-items:center;gap:.86em;font-size:min(2.35vw,4.25vh);font-weight:600;letter-spacing:.075em}
+#calendarDay:before{content:'';width:1em;height:1.2em;background:#ffe6b3;clip-path:polygon(50% 0,62% 34%,73% 43%,100% 50%,73% 57%,62% 66%,50% 100%,38% 66%,27% 57%,0% 50%,27% 43%,38% 34%)}
+#roomClock{font:500 min(13.45vw,23vh)/1.14 Arial,sans-serif;letter-spacing:-.055em;font-variant-numeric:tabular-nums;margin-left:-.043em}
+#conditions,#upcoming{align-items:center;font-size:min(2.08vw,4vh);font-weight:600;letter-spacing:.035em;text-shadow:0 1px 12px #1b204abb}
+#conditions:not([hidden]){display:flex;gap:.6em;margin-top:.37em}
+#conditions svg{width:1.35em;height:1.35em}
+#upcoming{margin-top:1em;width:max-content;max-width:39vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:#24244077;border-radius:1.7em;padding:.32em .9em;font-size:min(1.8vw,3.65vh)}
+#dock,#sensors,#subtitle{position:absolute;z-index:6;background:#181831a8;-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);border:1px solid #ffffff40;border-radius:34px;box-shadow:0 5px 24px #100a2d24}
+#dock{display:flex;justify-content:center;align-items:center;gap:4px;padding:7px;bottom:4%;left:50%;transform:translate(-50%,0);transition:.45s;white-space:nowrap}
+#dock button{font-size:15px;border-radius:24px;display:flex;align-items:center;gap:6px;padding:10px 17px}
+#dock #fullRoom{color:#362f54;background:#fff5e6}
+#dock svg{width:21px;height:21px;stroke:currentColor;stroke-width:1.8;fill:none;stroke-linecap:round;stroke-linejoin:round}
+#dock button:hover,#sensors:hover{background:#ffffff30;text-decoration:none}
+.room:not(.awakeUI) #dock{opacity:0;transform:translate(-50%,12px);pointer-events:none}
+.room:not(.awakeUI):not(:has(dialog[open])),.room:not(.awakeUI) #cat{cursor:none}
+#sensors{top:3%;right:3%;font-size:14px;font-weight:500;padding:7px 16px}
+#sensors:before{content:"";display:inline-block;width:9px;height:9px;border-radius:100%;background:#88f3cb;margin-right:9px}
+#subtitle{bottom:7%;left:50%;transform:translateX(-50%);padding:.5em 1.2em;max-width:84%;width:max-content;font-size:clamp(19px,2.5vw,44px);line-height:1.5;font-weight:600;text-align:center;overflow-wrap:anywhere;white-space:pre-line;max-height:32vh;overflow:auto;border-radius:24px}
+.awakeUI #subtitle{bottom:max(17%,100px)}
+#devicePanel{color:#39344e;background:#fffbf8;max-height:92dvh;width:min(500px,95vw)}
+#devicePanel h2{font-size:22px;margin:0}
+#devicePanel p{font-size:13px;color:#675e73}
+#devicePanel .feature{border-top:1px solid #e7dfe6;display:flex;align-items:center;justify-content:space-between;gap:17px;padding:11px 0;font-size:15px}
+#devicePanel span{display:block;font-size:13px;color:#655b74}
+#devicePanel button[aria-pressed],#light,#enterRoom{background:#eee7f2;color:#514366;border-radius:22px;min-width:66px;padding:7px 12px;flex:none;font-size:14px;border:none}
+#devicePanel button[aria-pressed=true]{background:#605183;color:white}
+#devicePanel #deviceInfo{color:#933550;font-weight:bold}
+#enterRoom{background:#fff3df;color:#503b64}
+@media(max-aspect-ratio:5/4){
+.room #cat{left:66%;height:83vw}
+#dial{left:6%;top:15%}
+#roomClock{font-size:14vw}
+#calendarDay,#conditions{font-size:3vw}
+#upcoming{font-size:2.6vw}
+}
+@media(max-aspect-ratio:1/1){
+#vista{object-fit:cover;object-position:37% 50%}
+.room #cat{left:50%;height:min(70vh,113vw)}
+#dial{left:50%;top:6.5%;width:95%;text-align:center;translate:-50% 0}
+#conditions,#calendarDay{justify-content:center;font-size:min(4.45vw,3.2vh)}
+#roomClock{font-size:min(21vw,13.3vh)}
+#upcoming{margin:.5em auto;max-width:86vw;font-size:min(4.5vw,3vh)}
+#sensors{top:4px;right:6px;font-size:11px;padding:4px 9px}
+}
+@media(max-width:730px){
+#dock button{padding:9px 8px;font-size:13px}
+#dock{gap:0}
+#dock svg{display:none}
+#enterRoom{min-width:0;padding:0 8px;font-size:12px}
+header{flex-wrap:wrap;justify-content:center}
+header strong{display:none}
+header .row{flex-wrap:wrap;justify-content:center}
+}
+@media(prefers-reduced-motion:reduce){#glints{display:none}}
+#devicePanel .two{display:flex;gap:8px}
+#devicePanel .two button{background:#62517c;border-radius:20px;padding:9px 6px;color:white;font-size:14px}
+#devicePanel #allOff{background:#f2dfe8;color:#633d5a}
+#devicePanel #deviceInfo:empty{display:none}
+#devicePanel #deviceClose{margin:0;padding:4px 8px}
+@media(min-width:750px) and (max-height:825px){
+#devicePanel{padding:17px 23px;max-height:96dvh}
+#devicePanel .feature{padding:8px 0}
+#devicePanel p{margin:7px 0}
+}
+</style>
+<body class="room"><div id="roomUI">
+<canvas id="vista" aria-hidden="true"></canvas><div id="glints" aria-hidden="true"></div>
+<section id="dial">
+<div id="calendarDay"></div>
+<div id="roomClock"></div>
+<div id="conditions" hidden><svg viewBox="0 0 32 32" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path id="climate"/></svg><span id="meteo"></span></div>
+<div id="upcoming" hidden></div>
+</section>
+<button id="sensors" hidden></button>
+<div id="subtitle" role="status" hidden></div>
+<nav id="dock" aria-label="お部屋の操作">
+<button id="fullRoom"><svg viewBox="0 0 24 24"><path d="M8 4H4v4m12-4h4v4M4 16v4h4m8 0h4v-4"/></svg><span>全画面</span></button>
+<button id="devices"><svg viewBox="0 0 24 24"><path d="M3 7h3m4 0h11M3 17h11m4 0h3"/><circle cx="8" cy="7" r="2"/><circle cx="16" cy="17" r="2"/></svg>お部屋の設定</button>
+<button id="talkToggle"><svg viewBox="0 0 24 24"><path d="M3 10v4m5-8v12m4-16v20m4-15v10m5-7v4"/></svg><span>リアルタイム会話</span></button>
+<button id="toDesk">通常画面</button>
+</nav>
+@@bar.html@@<div id="dimmer"></div>
+</div>
+<dialog id="devicePanel" aria-labelledby="deviceTitle">
+<button class="cross" aria-label="閉じる" id="deviceClose">×</button>
+<h2 id="deviceTitle">お部屋の設定</h2>
+<p>使いたい機能を一つずつオンにしてください。こはくは映像と手拍子の音をPC内で判定し、保存・送信しません。</p>
+<div class="feature"><div><b>カメラで動きを追う</b><span>動いた方向を見ます。3分以上静止した後の動きで「おかえり」と反応します。</span></div><button id="camSwitch" aria-pressed="false">オフ</button></div>
+<div class="feature"><div><b>マイクで手拍子を聞く</b><span>パン、パンと2回でお返事。音声認識はしません。リアルタイム会話中は停止します。</span></div><button id="clapSwitch" aria-pressed="false">オフ</button></div>
+<div class="feature"><div><b>スピーカーでお知らせ</b><span>おかえり・手拍子・予定時刻の声。通話中の音量はPC側で調整できます。</span></div><button id="roomVoice"></button></div>
+<div class="feature"><div><b>画面をつけたままにする</b><span id="awakeNote"></span></div><button id="awakeSwitch"></button></div>
+<div class="feature"><div><b>おやすみモード</b><span>23時〜朝7時は暗めにして、自動の声を休みます。</span></div><button id="quietSwitch"></button></div>
+<div class="feature"><div><b>予定の内容を表示</b><span>通常画面で登録した次の予定を映します。</span></div><button id="planSwitch"></button></div>
+<div class="feature"><label for="light">空の色</label><select id="light"><option value="auto">時刻に合わせる</option><option value="day">青空</option><option value="sunset">夕暮れ</option><option value="night">星空</option></select></div>
+<p id="deviceInfo" role="status"></p>
+<div class="two"><button id="greetTest">おかえりを試す</button><button id="allOff">カメラ・マイク停止</button></div>
+<p>通常画面に戻るとカメラとマイクを停止します。通話も終了します。天気データ提供 <a target="_blank" rel="noopener" href="https://open-meteo.com">Open-Meteo</a></p>
+</dialog>
+
+<svg id="land" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+<defs>
+<linearGradient id="sky" x2="0" y2="1"><stop stop-color="#34315f"/><stop offset=".43" stop-color="#b385af"/><stop offset=".68" stop-color="#ffcbab"/></linearGradient>
+<linearGradient id="lake" x2="0" y2="1"><stop stop-color="#c997af"/><stop offset="1" stop-color="#484777"/></linearGradient>
+<g id="fir"><path d="M0 0l-14 38 6-3-16 32 10-4-20 38 16-6-24 39 39-7v18h6v-18l39 7-24-39 16 6-20-38 10 4-16-32 6 3Z"/></g>
+<g id="bird" fill="none" stroke="#3b6378" stroke-width="3" stroke-linecap="round"><path d="M0 0Q10 0 15 9Q18 0 31-4"/></g>
+</defs>
+<path fill="url(#sky)" d="M0 0h1440v900H0z"/>
+<circle cx="984" cy="319" r="91" fill="#fff5cb"/><circle cx="984" cy="319" r="113" fill="#fffce1" opacity=".16"/>
+<g fill="#fff9e5" opacity=".65"><path d="M-10 290q100-4 122-35t58-22q49-87 129-3 82 2 83 40l150 20Z"/><path d="M825 377l195-24q27-50 93-37 46-94 118-30 75-9 112 56l140 35Z"/></g>
+<use href="#bird" x="451" y="250"/><use href="#bird" x="509" y="215"/><use href="#bird" x="550" y="245"/>
+<path fill="#9785a7" d="M0 480L310 330 516 470 655 401 803 490 1110 353 1440 460V700H0"/>
+<path fill="#68648f" d="M0 370Q330 390 661 563Q939 547 1440 333V670H0"/>
+<path fill="url(#lake)" d="M0 565H1440V900H0z"/>
+<path stroke="#ffecc0" stroke-width="4" opacity=".67" d="M891 588h130m-80 12h148m-187 16h90m-600-25h161m-250 44h123m460 13h232m-82 12h79"/>
+<g id="trees"></g><path fill="#232345" d="M0 618Q358 735 728 684T1440 625V900H0"/>
+</svg>
+<header><strong><span>✦</span> こはく</strong><div class="row"><button id="enterRoom">お部屋に戻る</button><button id="stand">小窓にする</button><button id="voice">音声 ON</button><button id="settings" aria-label="設定">⚙</button></div></header>
+<main>
+<section class="info"><div id="date"></div><div id="clock"></div><button id="weather">天気を取得中…</button><br><a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo ↗</a></section>
+<section class="card"><div class="row"><b>予定</b><button id="plus" aria-label="予定を追加">＋</button></div><div id="plans"></div><button id="memory">記憶・会話履歴　›</button></section>
+<div id="actor"><div id="away" hidden><b>こはくは小窓にいます</b><button id="backHere">この画面に戻す</button></div>
+<div id="cat" role="button" tabindex="0" aria-label="こはくのアクション"><img id="still" hidden  width="1024" height="1536" alt=""><div id="live"></div><canvas id="sparks" width="1536" height="1440"></canvas></div></div>
+<div id="actions"><button data-act="wave">手を振る</button><button data-act="jump">ジャンプ</button><button data-act="wink">ウィンク</button></div></main>
+<footer><div class="bubble"><div class="row"><small id="status">✦　こはく</small><button id="sample" title="Irodori-TTS v5 でこはくの声を試聴">▶ 声を聴く</button></div><div id="caption" aria-live="polite">「お部屋に戻る」で時計とこはくを大きく表示します。</div></div>
+<form id="talk"><button type="button" id="mic" aria-label="マイク" title="マイク"><svg width="23" height="23" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="2"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M8 22h8"/></svg></button><input id="message" required maxlength="2000" placeholder="こはくとの定型会話" autocomplete="off"><button id="send" aria-label="送信">↑</button></form></footer>
+@@talk.html@@<dialog id="panel"><button id="close" aria-label="閉じる">×</button><h2 id="title"></h2><div id="content"></div></dialog>
+<script>
+@@web/pixi.min.js@@
+</script>
+<script>
+@@web/live2dcubismcore.min.js@@
+</script>
+<script>
+@@web/cubism4.min.js@@
+</script>
+<script>
+const credits=@@web/credits.json@@;
+const voices=@@web/voice-clips.json@@;
+const modelFiles=@@web/model.json@@;
+const common=["こんにちは、こはくだよ！今日は何して遊ぼっか？", "えへへ、そう言ってもらえるとうれしいな。", "はーい、見ててね！", "おかえり！今日も一日、おつかれさま。", "おはよう！", "こんばんは！", "バイバイ！", "わーい！ 一緒にばんざいしよう！", "今日の予定はありません。", "まだメモはありません。"];
+const decode64=b=>Uint8Array.from(atob(b),ch=>ch.charCodeAt(0))
+async function unpack64(s){
+ return new Response(new Blob([decode64(s)]).stream().pipeThrough(new DecompressionStream('gzip'))).blob()
+}
+const $=id=>document.getElementById(id), prefs=(()=>{try{return localStorage}catch{return {}}})()
+const useArch=true
+const character=useArch?'Arch-chan':'こはく'
+if(useArch){
+ document.querySelector('[data-act="wave"]').textContent='おじぎ'
+ $('still').hidden=true
+}
+let data, sky='天気は取得できませんでした。', speaking=false, listening=false, busy=false
+let city=prefs.city||'東京', sound=prefs.sound!=='off', cloud=false
+for(let i=0;i<104;i++){
+ const x=i*14, size=(.4+Math.random()*.85)*(.45+Math.abs(x-720)/520)
+ $('trees').insertAdjacentHTML('beforeend','<use href="#fir" fill="'+(i%2?'#4c446a':'#383458')+'" transform="translate('+x+' '+(714-size*126)+') scale('+size+')"/>')
+}
+const pad=n=>String(n).padStart(2,'0')
+function stamp(d=new Date()){
+ return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())+'T'+pad(d.getHours())+':'+pad(d.getMinutes())
+}
+function tick(){
+ const now=new Date()
+ $('date').textContent=now.toLocaleDateString('ja-JP',{month:'long',day:'numeric',weekday:'long'})
+ $('clock').textContent=stamp(now).slice(11)
+ if(data) plans()
+}
+tick();setInterval(tick,5000)
+let saved={plan:[],note:[],chat:[],next:1}
+try{if(prefs.kohakuMini)saved=JSON.parse(prefs.kohakuMini)}catch{}
+async function getWeather(city){
+ let lat=35.68,lon=139.69
+ if(!['東京','東京都','Tokyo'].includes(city)){
+  const res=await fetch('https://geocoding-api.open-meteo.com/v1/search?language=ja&count=1&name='+encodeURIComponent(city))
+  const place=(await res.json()).results[0]
+  lat=place.latitude;lon=place.longitude;city=place.name
+ }
+ const res=await fetch('https://api.open-meteo.com/v1/forecast?latitude='+lat+'&longitude='+lon+'&current=temperature_2m,weather_code')
+ const {temperature_2m,weather_code:c}=(await res.json()).current
+ return {city,temp:Math.round(temperature_2m),label:c<2?'晴れ':c<4?'くもり':c<50?'霧':c<70?'雨':c<80?'雪':c<85?'にわか雨':c<90?'雪':'雷雨'}
+}
+function respond(text){
+ const today=stamp().slice(0,10)
+ const match=text.match(/^(?:覚えて|メモして)[、。:： ]*(.+)/)
+ if(match){
+  saved.note.unshift({id:saved.next++,body:match[1]})
+  return '覚えました。'+match[1]
+ }
+ if(/何を覚え|記憶を教えて/.test(text))return saved.note.map(n=>n.body).join('。')||common[9]
+ if(/予定/.test(text)){
+  const items=saved.plan.filter(x=>x.stamp.startsWith(today))
+  return items.length?'今日の予定は、'+items.map(x=>x.stamp.slice(11)+' '+x.body).join('、')+'です。':common[8]
+ }
+ if(/今何時|何時|時刻/.test(text))return '今は'+new Date().getHours()+'時'+new Date().getMinutes()+'分です。'
+ if(text.includes('天気'))return sky
+ const index=[/こんにちは|こんにちわ|はじめまして/,/かわいい|可愛い|大好き/,/おじぎ|お辞儀|手を振|ジャンプ|ウィンク|ばんざい/,/ただいま/,/おはよう/,/こんばんは/,/バイバイ|ばいばい|おやすみ/,/ありがとう|すごい|最高|やった/].findIndex(r=>r.test(text))
+ return index>=0?common[index]:'「ただいま」「かわいい」「ウィンクして」って話しかけてね。予定やメモも確認できるよ。'
+}
+async function api(op,args={}){
+ if(op==='weather')return getWeather(args.city)
+ let result=saved
+ if(op==='add')saved[args.kind].unshift({...args,id:saved.next++})
+ if(op==='remove')for(const k of ['plan','note'])saved[k]=saved[k].filter(i=>i.id!==args.id)
+ if(op==='clear')saved.chat=[]
+ if(op==='chat'){
+  result={reply:respond(args.body)}
+  saved.chat.unshift({stamp:'assistant',body:result.reply},{stamp:'user',body:args.body})
+  saved.chat=saved.chat.slice(0,12)
+ }
+ saved.plan.sort((a,b)=>a.stamp.localeCompare(b.stamp))
+ if(op!=='state')try{prefs.kohakuMini=JSON.stringify(saved)}catch{caption('保存できませんでした。ブラウザの空き容量をご確認ください。')}
+ return result
+}
+function caption(s){$('caption').textContent=s;$('caption').scrollTop=0}
+function status(){
+ $('status').textContent='✦　こはく　 ·　'+(listening?'聞いています…':busy?'考え中…':speaking?'合成音声を再生中':preparing?'音声を準備中…':cloud&&data?.key?'クラウド':'ローカル')
+ $('voice').textContent='音声 '+(sound?'ON':'OFF')
+ $('mic').classList.toggle('on',listening)
+ $('send').disabled=busy||listening
+ $('mic').disabled=busy
+ $('sample').disabled=busy||listening
+ $('sample').textContent=previewing?'■ 停止':'▶ 声を聴く'
+ if($('tryVoice'))$('tryVoice').textContent=previewing?'■ 停止':'▶ この声を試聴'
+}
+let previewing=false, preparing=false, playback=0, responseAudio=null, envelope=null, pending
+const included=['IroA','IroB','IroC']
+const chosenVoice=()=>prefs.irodoriSpeaker||'IroA'
+const greeting='おかえり！ こはくだよ！ えへへ、やっと声を届けられたね。今日は、何のお話しよっか？'
+function sampleMouth(seconds){
+ const frame=seconds*60,i=Math.floor(frame)
+ return (envelope[i]||0)*(1-frame+i)+(envelope[i+1]||0)*(frame-i)
+}
+let context
+function unlock(){
+ if(!window.AudioContext)return
+ context??=new AudioContext()
+ if(context.state==='suspended')context.resume().catch(()=>{})
+}
+document.addEventListener('pointerdown',unlock)
+document.addEventListener('keydown',unlock)
+async function measure(blob){
+ if(!context)return null
+ const buf=await context.decodeAudioData(await blob.arrayBuffer())
+ const samples=buf.getChannelData(0), step=Math.round(buf.sampleRate/60), amps=[]
+ for(let i=0;i<samples.length;i+=step){
+  let sum=0
+  for(let j=i;j<Math.min(samples.length,i+step);j++)sum+=samples[j]*samples[j]
+  amps.push(Math.min(1,Math.pow(5.2*Math.sqrt(sum/step),.65)))
+ }
+ return amps
+}
+function stop(){
+ playback++
+ pending?.abort()
+ if(responseAudio){
+  responseAudio.pause()
+  URL.revokeObjectURL(responseAudio.src)
+  responseAudio=null
+ }
+ speaking=previewing=preparing=false
+ envelope=null
+ window.speechSynthesis?.cancel()
+ status()
+}
+function pieces(text){
+ const result=[]
+ while(text.length>80){
+  const head=text.slice(0,80)
+  const ends=Array.from(head.matchAll(/[。！？!?\n]/g))
+  let n=ends.length?ends.at(-1).index+1:head.lastIndexOf('、')+1
+  if(n<10)n=80
+  result.push(text.slice(0,n))
+  text=text.slice(n)
+ }
+ if(text.trim())result.push(text)
+ return result
+}
+async function requestVoice(engine,text,signal,demo){
+ const clip=voices[engine+(demo?'':common.indexOf(text))]
+ if(!clip)throw Error('Unknown phrase')
+ const blob=new Blob([decode64(clip)],{type:'audio/mpeg'})
+ return {blob,levels:await measure(blob).catch(()=>null)}
+}
+async function playSegments(text,engine,id,demo=false){
+ const segments=pieces(text),controller=new AbortController()
+ pending=controller
+ const get=i=>requestVoice(engine,segments[i],controller.signal,demo).catch(error=>({error}))
+ let next=get(0)
+ preparing=true
+ status()
+ for(let i=0;i<segments.length;i++){
+  const {blob,levels,error}=await next
+  if(id!==playback)return
+  if(error)throw error
+  if(i+1<segments.length)next=get(i+1)
+  const current=new Audio(URL.createObjectURL(blob))
+  if(!demo)current.playbackRate=Number(prefs.rate||1)
+  responseAudio=current
+  envelope=levels
+  const done=new Promise(resolve=>{
+   current.onended=()=>resolve(true)
+   current.onerror=()=>resolve(false)
+   controller.signal.addEventListener('abort',()=>resolve(false),{once:true})
+  })
+  await current.play()
+  if(id!==playback)return
+  if(demo&&included.includes(engine))perform('wave')
+  preparing=false;speaking=true;status()
+  const ok=await done
+  if(id!==playback)return
+  if(!ok)throw Error('Playback interrupted')
+  URL.revokeObjectURL(current.src)
+  responseAudio=null;envelope=null;speaking=false;preparing=true;status()
+ }
+ if(id===playback)stop()
+}
+async function preview(voice){
+ const active=previewing
+ stop()
+ if(active)return
+ const id=playback
+ previewing=true
+ caption(greeting)
+ try{await playSegments(greeting,included.includes(voice)?voice:'IroA',id,true)}
+ catch{if(id===playback){stop();caption('試聴できませんでした。ブラウザの音声設定をご確認ください。')}}
+}
+$('sample').onclick=()=>preview(chosenVoice())
+$('voice').onclick=()=>{sound=!sound;prefs.sound=sound?'on':'off';stop()}
+async function say(text){
+ caption(text)
+ if(!sound)return
+ const engine=chosenVoice()
+ if(included.includes(engine)&&common.includes(text)){
+  const id=playback
+  try{return await playSegments(text,engine,id)}
+  catch{
+   if(id!==playback)return
+   stop()
+   caption(text+'（音声合成に失敗したため端末の音声を使います）')
+  }
+ }
+ if(!window.speechSynthesis)return
+ const id=playback,voice=new SpeechSynthesisUtterance(text)
+ voice.lang='ja-JP'
+ voice.onstart=()=>{if(id===playback){speaking=true;status()}}
+ voice.onend=voice.onerror=()=>{if(id===playback){speaking=false;status()}}
+ speechSynthesis.speak(voice)
+}
+async function send(body){
+ if(busy||!body.trim())return
+ stop();busy=true;status();caption('あなた　'+body)
+ try{
+  const {reply}=await api('chat',{body,sky,cloud})
+  $('message').value=''
+  perform(react(body));say(reply)
+  await refresh()
+ }catch{caption('応答を取得できませんでした。サーバー、APIキー、通信状態を確認してください。')}
+ finally{busy=false;status()}
+}
+$('talk').onsubmit=e=>{e.preventDefault();send($('message').value)}
+let rec
+$('mic').onclick=()=>{
+ if(listening){rec.abort();return}
+ const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition
+ if(!Recognition)return caption('このブラウザは音声認識に未対応です。Chromeで開くか、文字で入力してください。')
+ if(!prefs.mic){
+  if(!confirm('音声認識ではブラウザの提供元に音声が送信される場合があります。認識した文章は自動送信されます。続けますか？'))return
+  prefs.mic='yes'
+ }
+ stop()
+ rec=new Recognition()
+ rec.lang='ja-JP'
+ rec.interimResults=true
+ rec.onresult=e=>{
+  const r=e.results[0]
+  $('message').value=r[0].transcript
+  if(r.isFinal)send(r[0].transcript)
+ }
+ rec.onerror=e=>caption(e.error==='aborted'?'音声入力を中止しました。':'音声を認識できませんでした。マイクの許可や接続を確認してください。')
+ rec.onend=()=>{listening=false;status()}
+ try{rec.start();listening=true;status()}catch{caption('マイクの権限をご確認ください。')}
+}
+async function weather(){
+ const request=city
+ $('weather').textContent=city+'　取得中…'
+ sky='天気を取得中です。'
+ try{
+  const w=await api('weather',{city})
+  if(city!==request)return
+  sky=w.city+'　'+w.label+'　'+w.temp+'℃'
+  $('weather').textContent=sky
+ }catch{
+  sky='天気を取得できませんでした。'
+  $('weather').textContent=city+'　取得失敗 ↻'
+ }
+}
+$('weather').onclick=weather
+setInterval(weather,1800000)
+function list(target,items,empty){
+ const box=$(target)
+ box.replaceChildren()
+ if(!items.length)box.textContent=empty
+ for(const item of items){
+  const row=document.createElement('article'), span=document.createElement('span')
+  if(item.stamp){
+   const t=document.createElement('time')
+   t.textContent=item.stamp.includes('T')?item.stamp.replace(stamp().slice(0,10)+'T','今日 ').replace('T',' '):item.stamp==='user'?'あなた':'こはく'
+   span.append(t)
+  }
+  span.append(item.body);row.append(span)
+  if(!['user','assistant'].includes(item.stamp)){
+   const del=document.createElement('button')
+   del.textContent='×';del.title='削除'
+   del.onclick=async()=>{if(confirm('削除しますか？'))await refresh('remove',{id:item.id})}
+   row.append(del)
+  }
+  box.append(row)
+ }
+}
+function plans(){
+ list('plans',data.plan.filter(x=>x.stamp>=stamp()).slice(0,4),'次の予定はありません')
+}
+async function refresh(op='state',args){
+ data=await api(op,args)
+ plans();status()
+ if($('all'))list('all',data.plan,'予定はありません')
+ if($('notes')){
+  list('notes',data.note,'メモはありません')
+  list('history',data.chat,'会話はありません')
+ }
+}
+function panel(title,html){
+ $('title').textContent=title
+ $('content').innerHTML=html
+ $('panel').showModal()
+}
+$('close').onclick=()=>$('panel').close()
+$('panel').onclose=()=>{if($('tryVoice')&&previewing)stop();$('content').replaceChildren()}
+$('plus').onclick=()=>{
+ panel('予定を管理','<form id="add"><input id="when" aria-label="日時" type="datetime-local" required><input id="what" placeholder="予定の名前" maxlength="100" required><button>追加</button></form><div id="all"></div>')
+ $('when').value=stamp(new Date(Date.now()+3600000))
+ list('all',data.plan,'予定はありません')
+ $('add').onsubmit=async e=>{
+  e.preventDefault()
+  await refresh('add',{kind:'plan',stamp:$('when').value,body:$('what').value})
+  $('what').value=''
+ }
+}
+$('memory').onclick=()=>{
+ panel('記憶・会話履歴','<form id="add"><input id="what" required maxlength="300" placeholder="覚えてほしいこと"><button>覚えて</button></form><div id="notes"></div><h3>最近の会話</h3><div id="history"></div><button id="clear">会話履歴を消去</button>')
+ $('add').onsubmit=async e=>{
+  e.preventDefault();await refresh('add',{kind:'note',body:$('what').value});$('what').value=''
+ }
+ $('clear').onclick=()=>{if(confirm('会話履歴を消去しますか？')){refresh('clear');caption('こんにちは、こはくです。')}}
+ refresh()
+}
+$('settings').onclick=()=>{
+ panel('設定','<form id="config"><label for="character">Live2D モデル</label><select id="character"><option value="arch">Arch-chan（配布モデル）</option></select><label for="speaker">会話の読み上げ</label><select id="speaker"><option value="IroA">A　きらきら・甘め</option><option value="IroB">B　ふんわり・やさしめ</option><option value="IroC">C　元気・アニメ風</option><option value="system">端末の日本語音声</option></select><button type="button" id="tryVoice">▶ この声を試聴</button><label for="rate">同梱音声の速さ</label><select id="rate"><option value="0.9">ゆっくり</option><option value="1">標準</option><option value="1.1">速め</option></select><small>A〜C は Irodori-TTS で作成した声です。挨拶など10種類の返事に対応します。時刻や予定は端末の日本語音声で読み上げます。</small><label for="city">天気の都市名（Open-Meteo）</label><input required maxlength="60" id="city"><small>予定・メモ・履歴はこのブラウザに保存します。天気取得時に都市名または座標を Open-Meteo に送信します。軽量版は定型会話に対応しています。</small><details><summary>モデル・利用条件</summary><p id="credits" style="white-space:pre-wrap"></p></details><p id="model"></p><button>保存</button></form>')
+ $('speaker').value=chosenVoice()
+ const syncPreview=()=>{$('tryVoice').hidden=!included.includes($('speaker').value);status()}
+ $('tryVoice').onclick=()=>preview($('speaker').value)
+ $('speaker').onchange=()=>{if(previewing)stop();syncPreview()}
+ syncPreview()
+ $('rate').value=prefs.rate||'1'
+ $('character').value=useArch?'arch':'kohaku'
+ $('city').value=city
+ $('credits').textContent=credits
+ $('model').textContent=character+(window.kohakuModel?'　Cubism Core で動作中':'　モデルの読み込み待ち')
+ $('config').onsubmit=e=>{
+  e.preventDefault()
+  city=prefs.city=$('city').value.trim()||'東京'
+
+  stop()
+  prefs.irodoriSpeaker=$('speaker').value
+  prefs.rate=$('rate').value
+  const next=$('character').value
+  if(next!==(useArch?'arch':'kohaku')){
+   prefs.character=next
+   if($('message').value)sessionStorage.kohakuDraft=$('message').value
+   location.reload()
+   return
+  }
+  $('panel').close();status();weather()
+ }
+}
+async function loadModel(path){
+ const files=await Promise.all(Object.entries(modelFiles).map(async ([name,compressed])=>{
+  const blob=await unpack64(compressed)
+  const type=name.endsWith('.png')?'image/png':name.endsWith('.json')?'application/json':'application/octet-stream'
+  const file=new File([blob],name.split('/').pop(),{type})
+  Object.defineProperty(file,'webkitRelativePath',{value:'arch/'+name})
+  return file
+ }))
+ window.PIXI.live2d.Live2DModel.registerTicker(PIXI.Ticker)
+ const box=$('live')
+ const app=new PIXI.Application({width:1024,height:960,backgroundAlpha:0,antialias:true,resolution:1})
+ const model=await PIXI.live2d.Live2DModel.from(files,{autoInteract:false,autoUpdate:false})
+ box.append(app.view);app.stage.addChild(model)
+ const width=model.width
+ model.scale.set((useArch?1620:1024)/width)
+ model.position.set(useArch?-298:0,useArch?124:48)
+ model.internalModel.on('beforeModelUpdate',()=>driveModel(model,performance.now()/1000))
+ app.ticker.add(()=>model.update(app.ticker.deltaMS),undefined,PIXI.UPDATE_PRIORITY.HIGH)
+ window.kohakuModel=model
+ window.kohakuApp=app
+ $('still').hidden=true
+ perform('wave')
+}
+if(false){
+ $('message').value=sessionStorage.kohakuDraft
+ sessionStorage.removeItem('kohakuDraft')
+}
+refresh().then(()=>{
+ if(useArch)return loadModel('arch/arch%20chan%20model0.model3.json')
+ if(!data.model)throw Error('model missing')
+ return loadModel(data.model)
+}).catch(err=>{console.error(err);caption('Live2Dを読み込めませんでした。最新版のChromeかEdgeで、WebGLを有効にして開いてください。')})
+weather()
+
+</script><script>
+let popup=null
+const widgetCSS="*{box-sizing:border-box}\nhtml,body{overflow:hidden;width:100%;height:100%;margin:0}\nbody{display:block;font:14px/1.4 \"Yu Gothic UI\",\"Yu Gothic\",sans-serif;color:#fff;isolation:isolate;background:linear-gradient(167deg,#36305f 1%,#8c699a 38%,#e599a6 62%,#ffcca7 74%,#87558a 98%)}\n.stars,.hill{position:absolute;z-index:-1;inset:0;pointer-events:none}\n.stars{background:radial-gradient(circle at 81% 31%,#fffbc9 0 6vw,#fff3c7aa 6.2vw,transparent 6.4vw),radial-gradient(circle at 82% 33%,#ffce963d 0 12vw,transparent 12.2vw),radial-gradient(circle at 30% 21%,#fff 0 1px,transparent 1.4px) 0 0/61px 67px,radial-gradient(circle at 30% 41%,#fff7cc99 0 1px,transparent 1.5px) 0 0/37px 41px}\n.hill{clip-path:polygon(0% 46%,34% 60%,68% 57%,100% 39%,100% 100%,0% 100%);background:#58467985}\n.hill.back{clip-path:polygon(0% 60%,50% 71%,100% 53%,100% 100%,0% 100%);background:#39355fcc}\n#actor{position:absolute;inset:0 0 86px;overflow:hidden;pointer-events:none}\n#cat{height:min(95%,115vw);width:auto;aspect-ratio:1024/1160;position:absolute;bottom:0;left:50%;transform:translateX(-50%);pointer-events:auto;cursor:pointer}\n#cat canvas,#live{position:absolute;bottom:0;left:-25%;width:150%;height:124.13793%;pointer-events:none}\n#live canvas{position:static;width:100%;height:100%}\n[hidden]{display:none!important}\n.rink{user-select:none}\n.ribbon{position:absolute;top:12px;left:15px;right:12px;display:flex;justify-content:space-between;align-items:start;pointer-events:none}\n.ribbon time{font:600 clamp(21px,7vw,34px)/1.2 system-ui;letter-spacing:-.04em;text-shadow:0 2px 7px #40345766}\n#day,#sky{display:block;font-size:11px;letter-spacing:.03em}\n#sky{position:absolute;top:65px;left:15px;max-width:120px;text-shadow:0 1px 4px #453355}\nbutton,a{font:inherit;cursor:pointer;border:0;text-decoration:none;color:inherit;transition:filter .18s}\nbutton:hover,a:hover{filter:brightness(.94)}\n.tools{pointer-events:auto;display:flex;gap:5px}\n.tools button{border-radius:22px;background:#382c5c70;border:1px solid #fff4;padding:5px 9px;color:white;font-size:11px;font-weight:bold}\n#restore{font-size:16px;width:29px;height:29px;padding:0}\n#pipCard{position:absolute;left:9px;right:9px;bottom:9px;background:#fffaf7fa;border:1px solid white;border-radius:21px;box-shadow:0 7px 24px #32235438;padding:11px 14px 12px;color:#3d3054}\n.summary,.buttons{display:flex;align-items:center;gap:8px}\n#mode{color:#905372;font-size:12px}\n#mode:before{content:\"✦\";margin-right:6px}\n#liveBars{display:flex;gap:2px;align-items:center;height:12px;margin-left:auto}\n#liveBars i{background:#c5819d;border-radius:2px;width:3px;height:3px}\n#ack{background:#f3e5ed;color:#704660;border-radius:9px;font-size:11px}\n#copy{white-space:pre-wrap;overflow-wrap:anywhere;max-height:19vh;overflow:auto;font-size:14px;line-height:1.48;margin:5px 0 10px;font-weight:550}\n.buttons>*{flex:1;white-space:nowrap;font-size:13px;font-weight:650;border-radius:18px;padding:9px 4px;background:#f2e2ee;color:#624261;text-align:center}\n.buttons a{color:white;background:#604975}\n#wiggle{flex:0 0 36px;font:22px/1 sans-serif;padding:7px 0;background:#f7d9df;color:#994563}\n@media(max-height:350px){#actor{bottom:62px}#copy,#sky,#day{display:none}.summary{margin-bottom:5px}#pipCard{padding:6px 11px;border-radius:13px}.buttons>*{padding:5px;font-size:11px}#wiggle{font-size:16px;padding:5px 0}}\n@media(max-width:255px){#wiggle,#sky{display:none}.buttons>*{font-size:11px}.ribbon{left:8px;right:8px}#copy{font-size:12px}}\n\n#restore{display:grid;place-items:center}\n",widgetHTML="<div class=\"stars\"></div><div class=\"hill\"></div><div class=\"hill back\"></div>\n<div id=\"actor\"></div>\n<div class=\"ribbon\"><div><time id=\"time\"></time><span id=\"day\"></span></div>\n<div class=\"tools\"><button id=\"mute\" aria-label=\"通知音の切り替え\">声 ON</button><button id=\"restore\" aria-label=\"元の画面に戻す\" title=\"元の画面に戻す\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 20 20\" stroke=\"currentColor\" stroke-width=\"1.8\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M16 4 5 15m0-8v8h8\"/></svg></button></div></div>\n<div id=\"sky\"></div>\n<section id=\"pipCard\">\n <div class=\"summary\"><strong id=\"mode\">こはく</strong><span id=\"liveBars\"><i></i><i></i><i></i><i></i><i></i></span><button id=\"ack\" hidden>閉じる</button></div>\n <div id=\"copy\"></div>\n <div class=\"buttons\">\n  <button id=\"join\">音声連動</button>\n  <button id=\"wiggle\" title=\"こはくのアクション\" aria-label=\"こはくのアクション\">♡</button>\n </div>\n</section>\n";
+Object.assign(voices,@@web/room-clips.json@@)
+const nativeDesk=location.protocol==='http:'&&location.host==='127.0.0.1:18758'
+const popupDoc=()=>popup&&!popup.closed?popup.document:null
+function syncPip(){
+ const doc=popupDoc()
+ if(!doc)return
+ const get=k=>doc.getElementById(k)
+ const next=data?.plan?.find(x=>x.stamp>=stamp())
+ const time=stamp()
+ get('time').textContent=time.slice(-5)
+ get('day').textContent=new Date().toLocaleDateString('ja-JP',{month:'short',day:'numeric',weekday:'short'})
+ get('sky').textContent=sky.includes('℃')?sky:''
+ get('join').textContent='リアルタイム会話'
+ get('mute').textContent=sound?'声 ON':'声 OFF'
+ const label='こはく'
+ const line=next?next.stamp.slice(5).replace('T','　')+'　'+next.body:'今日は何をしようか？'
+ if(get('mode').textContent!==label)get('mode').textContent=label
+ if(get('copy').textContent!==line)get('copy').textContent=line
+}
+function bars(doc){
+ const amp=envelope&&responseAudio?sampleMouth(responseAudio.currentTime):0
+ const meter=doc.getElementById('liveBars')
+ if(!meter)return
+ for(let i=0;i<5;i++)meter.children[i].style.height=(3+amp*[5,10,14,8,4][i])+'px'
+}
+function showMain(){
+ if(popup&&!popup.closed)popup.close()
+ window.focus()
+}
+async function floatKohaku(){
+ if(popupDoc()){showMain();return}
+ if(!window.kohakuModel){caption('こはくの読み込みが終わったら、もう一度押してください。');return}
+ if(!window.documentPictureInPicture){caption('最前面の小窓には PC 版 Chrome または Edge を使ってください。');return}
+ try{
+  const win=await documentPictureInPicture.requestWindow({width:352,height:462})
+  const doc=win.document,holder=$('actor')
+  const style=doc.createElement('style')
+  style.textContent=widgetCSS;doc.head.append(style)
+  doc.title='こはく'
+  doc.body.innerHTML=widgetHTML
+  popup=win
+  win.addEventListener('pagehide',()=>{
+   holder.append(avatar)
+   popup=null
+   $('stand').textContent='小窓にする'
+   $('away').hidden=true
+
+   window.kohakuApp.start()
+  },{once:true})
+  doc.getElementById('actor').append(avatar)
+  doc.getElementById('restore').onclick=showMain
+
+  doc.getElementById('wiggle').onclick=()=>perform(['wink','jump','wave'][turns++%3])
+  doc.getElementById('mute').onclick=()=>{$('voice').click();syncPip()}
+  doc.getElementById('join').onclick=()=>{showMain();enterRoom();$('talkToggle').click()}
+  win.addEventListener('pointermove',look)
+  win.addEventListener('pointerdown',look)
+  window.kohakuApp.stop()
+  let last=performance.now(),lastUI=0
+  const draw=()=>{
+   if(win.closed||popup!==win)return
+   const t=performance.now()
+   if(t-lastUI>900){syncPip();lastUI=t}
+   if(t-last>=(window.speakingNow||speaking?14:27)){
+    window.kohakuModel.update(Math.min(65,t-last));last=t
+    window.kohakuApp.render()
+    bars(doc)
+   }
+   win.requestAnimationFrame(draw)
+  }
+  $('stand').textContent='小窓を戻す'
+
+  $('away').hidden=false
+  syncPip()
+  win.requestAnimationFrame(draw)
+ }catch(e){showMain();caption('小窓を開けません。PC 版の Chrome または Edge をご確認ください。')}
+}
+$('stand').onclick=floatKohaku
+$('backHere').onclick=showMain
+
+if(nativeDesk){
+ const keepOpen=new EventSource('/alive')
+ window.addEventListener('pagehide',()=>keepOpen.close())
+}
+
+const fxCanvas=document.getElementById("sparks")
+const avatar=document.getElementById('cat')
+const el=id=>document.getElementById(id)
+const star=(x,y,r,c='#ffdf78')=>`<path transform="translate(${x} ${y}) scale(${r/10})" stroke="none" fill="${c}" d="M0-12Q2-2 10 0Q2 2 0 12Q-2 2-10 0Q-2-2 0-12"/>`
+const skyStars=document.createElementNS('http://www.w3.org/2000/svg','g')
+skyStars.innerHTML=Array.from({length:100},(_,i)=>star((i*397)%1440,((i*317)%293)+3,i%6?1.7:5,'#ffefda')).join('')
+el('land').insertBefore(skyStars,el('land').querySelector('circle'))
+function react(text){
+ if(/やった|最高|ありがと|すごい|ジャンプ|ばんざい|嬉し|うれし/.test(text))return 'jump'
+ if(/ウィンク|かわいい|可愛い|大好き|好き/.test(text))return 'wink'
+ if(/おじぎ|お辞儀|手を振|こんにちは|おはよう|こんばんは|ただいま|バイバイ/.test(text))return 'wave'
+ return 'nod'
+}
+const {sin,cos,PI,exp,abs,min,max}=Math
+const sat=x=>max(0,min(1,x))
+const ease=x=>sat(x)**2*(3-2*sat(x))
+const range=(a,b,x)=>ease((x-a)/(b-a))
+
+const pointer={x:0,y:0,at:-10000}
+function look(event){
+ const r=avatar.getBoundingClientRect()
+ pointer.x=Math.tanh((event.clientX-r.left-r.width*.5)/r.width)
+ pointer.y=Math.tanh((event.clientY-r.top-r.height*.37)/r.height)
+ pointer.at=performance.now()
+}
+window.addEventListener('pointermove',look)
+window.addEventListener('pointerdown',look)
+const lengths={wave:2.85,wink:2.35,jump:2.18,nod:1.22}
+const tracks={}
+function perform(name){
+ const now=performance.now()*.001
+ const releasing=Object.keys(tracks).some(k=>k!=='nod'&&joints[k]?.x>.1)
+ if(name!=='nod'&&releasing){
+  if(joints[name]?.x>.1)return
+  for(const k of ['wave','jump','wink'])tracks[k]=-10
+ }
+ tracks[name]=now+(releasing&&name!=='nod'?.22:0)
+}
+let turns=0
+avatar.onclick=()=>perform(['jump','wink','wave'][turns++%3])
+avatar.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();avatar.click()}}
+document.querySelectorAll('[data-act]').forEach(btn=>btn.onclick=()=>perform(btn.dataset.act))
+const joints={}
+let dt=1/60
+// Analytic damped oscillators keep velocity continuous across interrupted gestures.
+function spring(name,target,w=12,d=.8){
+ const s=joints[name]??={x:0,v:0}
+ const f=w*Math.sqrt(1-d*d),k=exp(-w*d*dt),c=cos(f*dt),b=sin(f*dt)/f
+ const x=s.x-target
+ s.x=target+k*(x*c+(s.v+w*d*x)*b)
+ s.v=k*(s.v*c-(w*d*s.v+w*w*x)*b)
+ return s.x
+}
+function motion(t){
+ const phase={},amp={}
+ for(const [name,len] of Object.entries(lengths)){
+  const p=phase[name]=sat((t-(tracks[name]??-20))/len)
+  amp[name]=spring(name,range(0,.17,p)*range(1,.78,p),22,.87)
+ }
+ const w=amp.wave,k=amp.wink,j=amp.jump,n=amp.nod
+ const p=phase.jump
+ const hop=(a,b)=>{const r=sat((p-a)/(b-a));return 4*r*(1-r)}
+ const lift=spring('height',j*(54-148*hop(.14,.48)-117*hop(.50,.82)),28,.71)
+ const focus=spring('focus',listening||busy||window.userSpeaking?1:0)
+ const talk=spring('talk',(speaking||window.speakingNow)?1:0,22)
+ const tracking=range(5,2.2,t-pointer.at*.001)
+ const x=spring('eyeX',pointer.x*tracking+.13*sin(1.62*t),30)
+ const y=spring('eyeY',pointer.y*tracking+.09*cos(1.8*t),28)
+ const yaw=spring('yaw',x*.23+.065*sin(1.52*t)+.13*w-.105*k,8)
+ const pitch=spring('pitch',y*.13+.04*sin(t*2.3)+.1*n*sin(4*PI*phase.nod)+.025*talk*sin(t*9)+lift*.00075,13)
+ const roll=spring('roll',.053*sin(t*1.86)+.025*sin(t*.89)+.084*x+.15*w-.138*k+.094*focus+.06*j*sin(4*PI*p),9,.69)
+ const breath=sin(2.36*t)+.22*sin(4.72*t-.8)
+ const sway=spring('sway',18*sin(t*1.44)+24*x+54*w-53*k+10*talk*sin(t*6),7)
+ const hair=spring('hair',-joints.roll.v*70-joints.sway.v*.24+10*sin(t*2.2),8,.46)
+ const flutter=spring('flutter',-joints.height.v*.115+13*breath,9,.45)
+ const ribbon=spring('ribbon',hair*.6+flutter*.42+7*sin(3.2*t),11,.42)
+ const waveTime=phase.wave*lengths.wave
+ const wrist=spring('wrist',w*(.36*sin(13*waveTime)+.08),23,.66)
+ const blinkAt=t%4.61
+ const blink=max(range(0,.095,blinkAt)*range(.265,.115,blinkAt),range(3,3.08,t%8.2)*range(3.24,3.1,t%8.2))
+ const joy=range(.32,.93,j)
+ const wink=range(.13,.29,phase.wink)*range(.83,.68,phase.wink)
+ const mouth=spring('lips',max((1-.93*talk)*max(.73*w,.94*j,.43*k),talk*(.49+.36*sin(26*t)+.14*cos(17*t))),45,.83)
+ return {w,k,j,n,lift,focus,talk,x,y,yaw,pitch,roll,breath,sway,hair,flutter,ribbon,wrist,blink,joy,wink,mouth,t,phase}
+}
+function poseValues(t,model){
+ dt=min(.05,max(.001,t-(poseValues.last??t-1/60)));poseValues.last=t
+ const a=motion(t)
+ if(a.j+a.w+a.k>.001||poseValues.hadFX){poseValues.hadFX=a.j+a.w+a.k>.001;const fx=fxCanvas.getContext("2d");fx.clearRect(0,0,1536,1440);fx.save();fx.translate(256,280);particles(fx,a);fx.restore()}
+ if(useArch){
+  const bow=a.w*range(.11,.34,a.phase.wave)*range(.68,.39,a.phase.wave)
+  model.y=124+a.lift*.66+bow*64+6*a.breath
+  model.x=-298+a.sway*.38
+  return {
+   AngleX:105*a.yaw-10*a.w,AngleY:-120*a.pitch-25*bow,AngleZ:87*a.roll-8*a.w,
+   EyeLOpen:1-max(a.blink,a.joy,a.wink,bow),EyeROpen:1-max(a.blink,a.joy,bow),
+   EyeLSmile:max(a.joy,a.wink,bow),EyeRSmile:max(a.joy,bow),EyeBallX:a.x,EyeBallY:-a.y,
+   BrowLY:.48*a.k+.3*a.focus,BrowRY:.52*a.j+.3*a.focus,
+   MouthOpenY:a.mouth*(1-.8*bow),MouthForm:.24+.76*max(a.j,a.w,a.k),Cheek:.85*a.k+.5*a.j,
+   BodyAngleX:a.sway/9,BodyAngleY:-9*bow-1.8*a.breath,BodyAngleZ:25*a.roll,
+   HairFront:a.hair/75,HairSide:a.ribbon/65,HairBack:a.hair/100+a.flutter/170,
+   Breath:.5+.4*a.breath
+  }
+ }
+ return {
+  AngleX:a.yaw*110,AngleY:-a.pitch*155,AngleZ:a.roll*95,BodyAngleX:a.sway/7.2,
+  EyeLOpen:1-max(a.blink,a.joy,a.wink),EyeROpen:1-max(a.blink,a.joy),
+  EyeBallX:a.x,EyeBallY:-a.y,BrowLY:a.w*.63+a.focus*.62-a.wink*.2,BrowRY:a.w*.65+a.j*.5,
+  MouthOpenY:a.mouth,MouthForm:a.j+.8*a.k+.55*a.w,
+  HairFront:a.hair/75,HairBack:a.hair/100+a.flutter/170,Ribbon:a.ribbon/65,
+  Jump:-a.lift/106,Breath:.5+.4*a.breath,Wave:a.w*(.72+.255*sin(13*a.phase.wave*lengths.wave)),
+  Peace:a.k,Cheer:a.j
+ }
+}
+@@avatar.js@@
+function driveModel(model,t){
+ const core=model.internalModel.coreModel
+ 
+ const values=poseValues(t,model)
+ if(useArch)livePose.mix(values,model,t)
+ if(window.voiceCall)values.MouthOpenY=window.voiceJaw||0
+ if(responseAudio && envelope)values.MouthOpenY=sampleMouth(responseAudio.currentTime)
+ for(const [key,value] of Object.entries(values))core.setParameterValueById('Param'+key,value)
+}
+function particles(c,m){
+ for(const name of ['wave','jump','wink']){
+  const a=m.phase[name]
+  if(!a||a>=1)continue
+  for(let i=0;i<13;i++){
+   const q=(a*1.65+i*.273)%1,s=i%2?1:-1
+   const z=sin(q*PI)*sat(m[name==="wave"?"w":name==="wink"?"k":"j"])*(1+i%3*.26)
+   c.save();c.translate(512+s*(427+144*q+56*sin(i*24)),920-787*q+127*cos(i*4))
+   c.rotate(s*.6*q);c.scale(z,z)
+   c.fillStyle=name==='wink'?'#ff87a4':i%2?'#fff5ce':'#ffce64'
+   c.fill(name==='wink'?heartShape:starShape);c.restore()
+  }
+ }
+}
+const heartShape=new Path2D('M0 19C-44-10-10-34 0-16C10-34 44-10 0 19Z')
+const starShape=new Path2D('M0-28Q4-4 23 0Q4 4 0 28Q-4 4-23 0Q-4-4 0-28')
+
+
+Object.assign(voices,@@web/more-room-clips.json@@)
+const clapProcessor="// Only peaks and timing are used. No output audio, buffers or speech recognition.\nclass Handclap extends AudioWorkletProcessor {\n constructor(){\n  super()\n  this.start=0;this.noise=.003;this.last=0;this.first=-10;this.high=0;this.quiet=0;this.until=.6\n  this.prev=0;this.armed=false\n }\n process(inputs){\n  const a=inputs[0]?.[0]\n  if(!a)return true\n  let e=0,hi=0,peak=0\n  for(let i=0;i<a.length;i++){\n   const x=a[i]\n   peak=Math.max(peak,Math.abs(x));e+=x*x;hi+=(x-this.prev)**2;this.prev=x\n  }\n  const t=currentTime,rms=Math.sqrt(e/a.length)\n  const threshold=Math.max(.012,this.noise*4)\n  if(rms<threshold*.55){\n   this.noise+=.02*(rms-this.noise)\n   if(!this.quiet)this.quiet=t\n   if(t-this.quiet>.085)this.armed=true\n   if(this.start&&t-this.quiet>.025){\n    if(t-this.start<.16&&this.high>.035&&this.last>.014&&t>this.until){\n     const span=this.start-this.first\n     if(span>.18&&span<.72){\n      this.port.postMessage(1);this.first=-10;this.until=t+3.8\n     }else this.first=this.start\n    }\n    this.start=0\n   }\n  }else{\n   this.quiet=0\n   if(this.armed&&rms>threshold&&peak>.035){\n    this.armed=false;this.start=t;this.high=0;this.last=0\n   }\n   if(this.start&&t-this.start>.20){this.start=0;this.first=-10}\n   if(this.start){\n    this.high=Math.max(this.high,hi/(e+1e-8));this.last=Math.max(this.last,rms)\n   }else this.noise+=.003*(rms-this.noise)\n  }\n  return true\n }\n}\nregisterProcessor('hand-clap',Handclap)\n";
+// A procedurally painted twilight lake. Redraw only on changes of light.
+function lakeScene(phase){
+ const cv=$('vista'),w=cv.width=1920,h=cv.height=1080,c=cv.getContext('2d',{alpha:false})
+ let seed=32101
+ const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
+ const night=phase==='night',day=phase==='day'
+ const skyColors=night?['#0d1737','#243261','#675991','#c892ac']:day?['#1b5993','#498dc2','#abcde1','#ffebcd']:['#222552','#624e94','#ee93ad','#ffdfaa']
+ function vertical(stops,y,Y){
+  let g=c.createLinearGradient(0,y,0,Y)
+  stops.forEach((v,i)=>g.addColorStop(i/(stops.length-1),v))
+  return g
+ }
+ function glow(x,y,r,col,core){
+  const g=c.createRadialGradient(x,y,0,x,y,r)
+  g.addColorStop(0,col);g.addColorStop(1,col.slice(0,7)+'00')
+  c.fillStyle=g;c.fillRect(x-r,y-r,r*2,r*2)
+  if(core){c.fillStyle='#fffbdc';c.beginPath();c.arc(x,y,core,0,Math.PI*2);c.fill()}
+ }
+ c.fillStyle=vertical(skyColors,0,764);c.fillRect(0,0,w,h)
+ glow(865,640,770,night?'#8378de54':'#ffe2be99')
+ for(let i=0;i<(night?1280:day?0:290);i++){
+  let x=rand()*w,y=rand()*680,r=rand()
+  c.globalAlpha=(1-y/760)*(.3+rand()*.7)
+  if(r>.95){
+   glow(x,y,10,'#cbe7ff99',1.4)
+   c.fillRect(x-.45,y-5,1,10);c.fillRect(x-4,y-.45,8,1)
+  }else{c.fillStyle='#fffaf1';c.fillRect(x,y,r*2,r*2)}
+ }
+ c.globalAlpha=1
+ // Wisps of light, on the far side of the clouds
+ const sx=936,sy=night?208:day?295:593
+ glow(sx,sy,night?182:330,night?'#9fb5ff7d':'#fff2b5ba',night?47:54)
+ if(night){
+  c.fillStyle='#334275';c.beginPath();c.arc(sx-16,sy-13,45,0,Math.PI*2);c.fill()
+ }
+ const noise=Float32Array.from({length:65536},rand)
+ function n(x,y){
+  const i=Math.floor(x),j=Math.floor(y)
+  let a=x-i,b=y-j;a*=a*(3-2*a);b*=b*(3-2*b)
+  const f=(x,y)=>noise[(x&255)+((y&255)<<8)]
+  return (f(i,j)*(1-a)+f(i+1,j)*a)*(1-b)+(f(i,j+1)*(1-a)+f(i+1,j+1)*a)*b
+ }
+ const layer=document.createElement('canvas')
+ const W=layer.width=1280,H=layer.height=510,d=layer.getContext('2d'),pix=d.createImageData(W,H)
+ for(let j=0;j<H;j++)for(let i=0;i<W;i++){
+  let x=i/184,y=j/55+Math.sin(i/273)*.72,v=0
+  for(let a=.57;a>.012;a*=.54,x*=2.13,y*=2.02)v+=a*n(x,y)
+  let p=(i+j*W)*4, m=v-.81+.24*j/H+.055*Math.cos(x*.006),l=Math.max(0,1-4*m)
+  const k=night?.38:1
+  pix.data[p]=day?240:k*(169+86*l);pix.data[p+1]=day?249:k*(110+88*l)
+  pix.data[p+2]=day?255:night?160:163+32*l
+  pix.data[p+3]=Math.min(1,m*11)*Math.min(1,j/190)*(night?90:day?175:180)
+ }
+ d.putImageData(pix,0,0);c.drawImage(layer,0,0,w,765)
+ const shore=787
+ for(let z=0;z<4;z++){
+  let base=night?['#514c78','#383965','#282c52','#1a2246']:day?['#93b7c5','#7190b2','#50749a','#3d5c80']:['#c488a0','#926d92','#615583','#433e69']
+  c.fillStyle=vertical([base[z],base[z],night?'#363965':day?'#96c0cd':'#ab7596'],450,848)
+  c.beginPath();c.moveTo(0,shore)
+  for(let i=0;i<=w;i+=2){
+   let a=Math.abs(i-874)/1000
+   let y=738+z*28-144*a-107*n(i/304,11*z)-37*n(i/73,z)-17*n(i/21,8+z)-rand()*6
+   c.lineTo(i,y)
+  }
+  c.lineTo(w,shore);c.fill()
+ }
+ for(let i=0;i<560;i++){
+  let x=rand()*w,y=shore-3-41*n(x/127,0)*rand(),b=rand()*17+4
+  c.fillStyle=night?'#242649':day?'#60849d':'#51436c';c.fillRect(x,y-b,b,shore-y+b)
+ }
+ c.fillStyle=vertical(night?['#595989','#1c284c']:day?['#aad2e5','#345678']:['#ca8fac','#51437b'],shore,h)
+ c.fillRect(0,shore,w,300)
+ for(let i=0;i<1200;i++){
+  let x=rand()*w,y=shore+rand()*290
+  c.fillStyle=i%2?'#fff6df33':'#44346926';c.fillRect(x,y,rand()*51+2,rand()*2+.5)
+ }
+ for(let i=0;i<450;i++){
+  let x=rand()*w,y=shore-7-rand()*24
+  const bright=rand()>.94
+  c.globalAlpha=day?.45:rand()*.6+.4
+  glow(x,y,bright?25:5,'#ffad5b9c',bright?2.5:1.3)
+  if(bright){
+   c.fillStyle='#ffd99499'
+   for(let j=0;j<23;j++)c.fillRect(x+rand()*18-16,shore+rand()*105,rand()*17,1.7)
+  }
+ }
+ c.globalAlpha=1
+ for(let j=0;j<210;j++){
+  let z=rand()
+  c.fillStyle=night?'#d4dafa75':'#fff4caaf'
+  c.fillRect(sx+(rand()-.5)*(85+z*275)-21,shore+z*270,rand()*54+4,1+2*z)
+ }
+ // Overlapping near banks and individual fir branches
+ for(let z=0;z<2;z++){
+  c.fillStyle=z?'#121831':'#23294a'
+  for(let x=0;x<w;x+=4){
+   let bank=1150+75*z-380*Math.pow(Math.abs(x-938)/1000,1.8)+80*n(x/250,z)
+   c.fillRect(x,bank,5,450)
+   let f=rand()**2*(28+Math.abs(x-938)*.145)
+   c.fillRect(x,bank-f,2,f+3)
+   if(bank-f>1080)continue
+   for(let i=0;i<16;i++){
+    const y=bank-f+f*i*.053,r=f*(.03+.008*i)
+    c.beginPath();c.moveTo(x,y-f*.085);c.lineTo(x-r,y+rand()*r);c.lineTo(x,y);c.lineTo(x+r,y+rand()*r);c.fill()
+   }
+  }
+ }
+ const shade=c.createLinearGradient(0,0,1280,325)
+ shade.addColorStop(0,'#0d1739a6');shade.addColorStop(.55,'#201d454a');shade.addColorStop(.92,'#211f4100')
+ c.fillStyle=shade;c.fillRect(0,0,w,h)
+}
+
+const bodyRoom=document.body
+let roomMode=true,lockScreen=null,locking=false,awake=true,uiTimer,captionTimer,scene='',clapModule
+let quiet=prefs.roomQuiet!=='off',plansVisible=prefs.showPlans==='yes'
+let lastPlan='',roomHold=0,drift=-1
+const inputDevices={cam:{},clap:{}}
+const inQuiet=()=>roomMode&&quiet&&(new Date().getHours()>=23||new Date().getHours()<7)
+function roomLine(txt,ms=5200){
+ if(!roomMode)return
+ clearTimeout(captionTimer)
+ $('subtitle').textContent=txt;$('subtitle').hidden=false
+ captionTimer=setTimeout(()=>{$('subtitle').hidden=true},ms)
+}
+function cue(kind,bodyText,trial=false){
+ if(!roomMode||window.voiceBusy||listening||busy||document.hidden)return
+ if(!trial&&(speaking||preparing||performance.now()<roomHold))return
+ const welcome=kind==='hello'
+ roomLine(bodyText||(welcome?common[3]:'はーい！ 呼んだ？'),kind==='plan'?12000:4200)
+ perform(welcome?'wave':kind==='plan'?'nod':'wink')
+ if(!sound||(!trial&&inQuiet()))return
+ stop();roomHold=performance.now()+4500
+ const id=playback,spk=included.includes(chosenVoice())?chosenVoice():'IroA'
+ playSegments(welcome?common[3]:'通知',welcome?spk:spk+kind,id,!welcome).catch(()=>{
+  if(id!==playback)return
+  stop();roomLine('音声を再生できません。画面を一度クリックしてください。')
+ })
+}
+function revealRoom(){
+ if(!roomMode)return
+ bodyRoom.classList.add('awakeUI');clearTimeout(uiTimer)
+ uiTimer=setTimeout(()=>{
+  if(document.querySelector('dialog[open]'))return
+  bodyRoom.classList.remove('awakeUI')
+ },5500)
+}
+function toggleDisplay(id,flag){
+ const b=$(id)
+ b.setAttribute('aria-pressed',String(flag));b.textContent=flag?'オン':'オフ'
+}
+function deviceStatus(){
+ const tags=[]
+ for(const [key,name] of [['cam','カメラ'],['clap','手拍子マイク']]){
+  const dev=inputDevices[key]
+  toggleDisplay(key+'Switch',!!dev.stream)
+  if(dev.pending)$(key+'Switch').textContent='取消'
+  if(dev.stream)tags.push(name)
+ }
+
+ $('sensors').textContent=tags.join(' ・ ');$('sensors').hidden=!tags.length
+ $('clapSwitch').disabled=!!window.voiceArmed
+ $('talkToggle').disabled=!!listening||busy
+ $('greetTest').disabled=!!window.voiceArmed
+ toggleDisplay('roomVoice',sound);toggleDisplay('awakeSwitch',awake)
+ toggleDisplay('quietSwitch',quiet);toggleDisplay('planSwitch',plansVisible)
+ $('awakeNote').textContent=!awake?'PCの設定に従います。':lockScreen&&!lockScreen.released?'画面の消灯を抑えています。':'消灯を抑えられない場合は、Windows の電源設定を確認してください。'
+ $('fullRoom').querySelector('span').textContent=document.fullscreenElement?'全画面を終了':'全画面'
+}
+async function keepRoom(){
+ if(!roomMode||!awake||document.hidden){
+  const l=lockScreen;lockScreen=null
+  if(l)await l.release().catch(()=>{})
+ }else if(!locking&&!lockScreen&&navigator.wakeLock){
+  locking=true
+  try{
+   const l=await navigator.wakeLock.request('screen')
+   if(roomMode&&awake&&!document.hidden){
+    lockScreen=l
+    l.addEventListener('release',()=>{if(lockScreen===l){lockScreen=null;deviceStatus()}})
+   }else await l.release()
+  }catch{}finally{locking=false}
+ }
+ deviceStatus()
+}
+function roomTime(){
+ if(!roomMode)return
+ const d=new Date(),hr=d.getHours(),now=stamp(d)
+ const phase=$('light').value==='auto'?(hr>=7&&hr<16?'day':hr>=19||hr<5?'night':'sunset'):$('light').value
+ if(scene!==phase){lakeScene(phase);scene=phase}
+ bodyRoom.classList.toggle('rest',inQuiet())
+ const setText=(key,value)=>{if($(key).textContent!==value)$(key).textContent=value}
+ setText('roomClock',now.slice(-5))
+ setText('calendarDay',d.toLocaleDateString('ja-JP',{month:'long',day:'numeric',weekday:'long'}))
+ $('conditions').hidden=!sky.includes('℃')
+ if(sky.includes('℃')&&$('meteo').textContent!==sky){
+  const path=sky.includes('晴れ')?'M16 8a8 8 0 1 0 .1 0M16 1v3m0 24v3M1 16h3m24 0h3M5 5l2 2m18 18 2 2M5 27l2-2M25 7l2-2':'M9 21C1 21 1 10 8 10C11 1 23 3 24 12C31 12 32 21 24 21Z'+(/[雨雪]/.test(sky)?'M11 25l-2 4m8-4-2 4m8-4-2 4':'')
+  $('climate').setAttribute('d',path);setText('meteo',sky)
+ }
+ const next=data?.plan?.find(p=>p.stamp>=now)
+ $('upcoming').hidden=!plansVisible||!next
+ if(next&&plansVisible)setText('upcoming',(next.stamp.startsWith(now.slice(0,10))?'':next.stamp.slice(5,10).replace('-','/')+'  ')+next.stamp.slice(-5)+'　'+next.body)
+ if(next?.stamp===now&&lastPlan!==now&&!document.hidden&&!window.voiceBusy&&!speaking&&!busy&&!listening&&!preparing&&performance.now()>=roomHold){
+  lastPlan=now;cue('plan',plansVisible?next.body:'予定の時間だよ。')
+ }
+ if(drift!==d.getMinutes()){
+  drift=d.getMinutes();$('dial').style.transform='translate('+Math.round(sin(drift*2)*8)+'px,'+Math.round(cos(drift)*8)+'px)'
+ }
+ if(window.kohakuApp)window.kohakuApp.ticker.maxFPS=window.voiceBusy||speaking?60:30
+ if(!window.kohakuModel&&$('caption').textContent.includes('WebGL'))roomLine($('caption').textContent)
+ deviceStatus()
+}
+function shut(key){
+ const dev=inputDevices[key]
+ dev.epoch={};dev.pending=false
+ dev.stream?.getTracks().forEach(t=>t.stop());dev.stream=null
+ if(dev.timer)clearInterval(dev.timer)
+ if(dev.video){dev.video.pause();dev.video.srcObject=null;dev.video=null}
+ if(dev.node){dev.node.port.onmessage=null;dev.node.port.close();dev.node.disconnect();dev.node=null}
+ dev.src?.disconnect();dev.src=null
+ deviceStatus()
+}
+function shutAll(){window.killTalk?.();shut('cam');shut('clap')}
+function trackMovement(dev){
+ const c=document.createElement('canvas'),w=c.width=80,h=c.height=48
+ const ctx=c.getContext('2d',{willReadFrequently:true})
+ const gray=new Uint8Array(w*h)
+ let prev=null,stable=0,lastMove=performance.now(),lastHello=-Infinity
+ dev.timer=setInterval(()=>{
+  if(document.hidden||!roomMode||!dev.video||dev.video.readyState<2){prev=null;stable=0;return}
+  ctx.drawImage(dev.video,0,0,w,h)
+  const rgba=ctx.getImageData(0,0,w,h).data
+  let delta=0,points=0,x=0,y=0
+  for(let i=0;i<gray.length;i++){
+   gray[i]=(rgba[i*4]+2*rgba[i*4+1]+rgba[i*4+2])>>2
+   if(prev)delta+=gray[i]-prev[i]
+  }
+  if(prev){
+   delta/=gray.length
+   for(let i=0;i<gray.length;i++){
+    if(Math.abs(gray[i]-prev[i]-delta)>21){
+     points++;x+=i%w;y+=Math.floor(i/w)
+    }
+   }
+   const now=performance.now()
+   if(points>35&&points<gray.length*.54&&Math.abs(delta)<28){
+    stable++
+    pointer.x=(1-2*x/points/w)*.94;pointer.y=(2*y/points/h-1)*.8;pointer.at=now
+    if(stable>=2){
+     if(now-lastMove>180000&&now-lastHello>600000){
+      lastHello=now;cue('hello')
+     }
+     lastMove=now
+    }
+   }else stable=0
+  }
+  prev=gray.slice()
+ },150)
+}
+async function device(key){
+ const dev=inputDevices[key],cam=key==='cam',label=cam?'カメラ':'マイク'
+ $('deviceInfo').textContent=''
+ if(dev.pending||dev.stream){shut(key);return}
+ if(!cam&&window.voiceBusy)return
+ const epoch=dev.epoch={}
+ dev.pending=true;deviceStatus()
+ try{
+  unlock()
+  const stream=await navigator.mediaDevices.getUserMedia(cam?{video:{width:{ideal:320},height:{ideal:192},frameRate:{ideal:8,max:12}},audio:false}:{audio:{echoCancellation:true,autoGainControl:false,noiseSuppression:false,channelCount:1},video:false})
+  if(epoch!==dev.epoch||!roomMode){stream.getTracks().forEach(t=>t.stop());return}
+  dev.stream=stream
+  stream.getTracks()[0].onended=()=>{if(dev.epoch===epoch){shut(key);roomLine(label+'との接続が切れました。')}}
+  if(cam){
+   const video=dev.video=document.createElement('video')
+   video.muted=true;video.playsInline=true;video.srcObject=stream
+   await video.play()
+   if(epoch!==dev.epoch)return
+   trackMovement(dev)
+  }else{
+   if(!clapModule){
+    const url=URL.createObjectURL(new Blob([clapProcessor],{type:'text/javascript'}))
+    clapModule=context.audioWorklet.addModule(url).finally(()=>URL.revokeObjectURL(url)).catch(err=>{clapModule=null;throw err})
+   }
+   await clapModule
+   if(epoch!==dev.epoch)return
+   dev.node=new AudioWorkletNode(context,'hand-clap',{numberOfInputs:1,numberOfOutputs:0})
+   dev.src=context.createMediaStreamSource(stream);dev.src.connect(dev.node)
+   dev.node.port.onmessage=()=>{if(dev.epoch===epoch&&!window.voiceBusy)cue('clap')}
+  }
+  dev.pending=false;deviceStatus()
+ }catch(e){
+  if(epoch!==dev.epoch)return
+  shut(key)
+  const note=label+'を使えません。ブラウザと Windows の許可、他アプリで使用中かをご確認ください。'
+  $('deviceInfo').textContent=note
+  if(!$('devicePanel').open)roomLine(note)
+ }
+}
+$('camSwitch').onclick=()=>device('cam')
+$('clapSwitch').onclick=()=>device('clap')
+$('allOff').onclick=()=>{shutAll();$('deviceInfo').textContent='こはくのカメラとマイクを停止しました。'}
+$('quietSwitch').onclick=()=>{quiet=!quiet;prefs.roomQuiet=quiet?'on':'off';roomTime()}
+$('awakeSwitch').onclick=()=>{awake=!awake;keepRoom()}
+$('planSwitch').onclick=()=>{plansVisible=!plansVisible;prefs.showPlans=plansVisible?'yes':'no';roomTime()}
+$('roomVoice').onclick=()=>{$('voice').click();deviceStatus()}
+$('light').value=['day','night','sunset'].includes(prefs.roomLight)?prefs.roomLight:'auto'
+$('light').onchange=()=>{prefs.roomLight=$('light').value;roomTime()}
+$('greetTest').onclick=()=>{
+ if(window.voiceBusy){$('deviceInfo').textContent='会話を終了してからお試しください。';return}
+ $('devicePanel').close();cue('hello',null,true)
+}
+$('deviceClose').onclick=()=>$('devicePanel').close()
+$('devices').onclick=$('sensors').onclick=()=>{deviceStatus();$('deviceInfo').textContent='';$('devicePanel').showModal()}
+$('fullRoom').onclick=async()=>{
+ try{
+  if(document.fullscreenElement)await document.exitFullscreen()
+  else await document.documentElement.requestFullscreen()
+  keepRoom()
+ }catch{roomLine('全画面にできません。ブラウザの F11 キーも試せます。')}
+}
+$('toDesk').onclick=()=>{
+ roomMode=false;shutAll();keepRoom();stop()
+ if(document.fullscreenElement)document.exitFullscreen().catch(()=>{})
+ bodyRoom.classList.remove('room','rest','awakeUI')
+ $('subtitle').hidden=true
+ if(window.kohakuApp)window.kohakuApp.ticker.maxFPS=60
+}
+function enterRoom(){
+ if(!roomMode)stop()
+ showMain()
+ if(listening)rec.abort()
+ roomMode=true;bodyRoom.classList.add('room')
+ roomTime();revealRoom();keepRoom()
+}
+$('enterRoom').onclick=enterRoom
+for(const name of ['pointermove','pointerdown','keydown','focusin','fullscreenchange','close'])document.addEventListener(name,revealRoom,true)
+document.addEventListener('visibilitychange',()=>{keepRoom();if(!document.hidden)roomTime()})
+window.addEventListener('pagehide',()=>{shutAll();lockScreen?.release().catch(()=>{})})
+window.addEventListener('pageshow',()=>{if(roomMode)keepRoom()})
+setInterval(roomTime,1000)
+setInterval(()=>{if(!document.hidden){weather();keepRoom()}},1800000)
+for(let i=0;i<21;i++){
+ const dot=document.createElement('i')
+ dot.style.cssText='left:'+Math.random()*98+'%;top:'+(Math.random()*91+5)+'%;animation-duration:'+(3+Math.random()*5)+'s;animation-delay:-'+Math.random()*5+'s'
+ $('glints').append(dot)
+}
+enterRoom()
+
+</script><!-- Go runtime license (Windows launcher)
+Copyright 2009 The Go Authors.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+   * Redistributions of source code must retain the above copyright
+notice, this list of conditions and the following disclaimer.
+   * Redistributions in binary form must reproduce the above
+copyright notice, this list of conditions and the following disclaimer
+in the documentation and/or other materials provided with the
+distribution.
+   * Neither the name of Google LLC nor the names of its
+contributors may be used to endorse or promote products derived from
+this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+-->
+</body></html>

@@ -1,0 +1,10 @@
+# 第三者の著作物
+
+- Live2D Cubism Core は各自で公式 SDK から取得します。利用やアプリの再配布には [Live2D のライセンス](https://www.live2d.com/eula/live2d-proprietary-software-license-agreement_en.html) を確認してください。
+- [Arch-chan](https://github.com/Speykious/arch-chan/tree/ed43dcf7e88d56f79d2e42fecb084bf6923f44e0) のランタイムデータは CC0 1.0 です。モデルのファイル群は web/model.json に格納し、使用条件は [画面内のクレジット](web/credits.json) に収録しています。
+- PixiJS 6.5.10 と pixi-live2d-display 0.4.0 は MIT ライセンスです。[PixiJS](web/PIXI-LICENSE.txt) と [pixi-live2d-display](web/DISPLAY-LICENSE.txt) のライセンスを参照してください。
+- port/ と linux/ の音声エンジンは [irodori-cpu v0.1.4](https://github.com/nyosegawa/irodori-cpu) を改変しています。[Apache 2.0](licenses/irodori-cpu-LICENSE.txt) が適用されます。Windows 移植、分割デコード、進捗通知、CPU 別の最適化などの変更点を [Windows](engine.py) と [Linux](linux/bundle.py) の NOTICE 生成処理に記載しています。
+- 音声モデルは [Irodori-TTS-v5-Small-MF-GGUF](https://huggingface.co/sakasegawa/Irodori-TTS-v5-Small-MF-GGUF) から実行時に取得します。[モデルカードと利用上の制限](voices/README.md)、[MIT](voices/LICENSE-MIT)、[Apache 2.0](voices/LICENSE-APACHE-2.0) を参照してください。音声クリップは合成音声です。
+- 雑音除去には [RNNoise](rnnoise-LICENSE.txt)、[shiguredo rnnoise-wasm](shiguredo-LICENSE.txt)、[@sapphi-red/web-noise-suppressor](package/LICENSE) を使用しています。ビルド時にワークレットの準備完了通知を追加します。
+- QR コードには [jsQR](android/assets/jsQR-LICENSE.txt)、[qrcode-generator](android/qr/package/qrcode.js) および [go-qrcode](vendor/github.com/skip2/go-qrcode/LICENSE) を使用しています。
+- ビルド済みアプリの関連ライセンスとして [Go](licenses/Go-LICENSE.txt) と [MinGW](licenses/MinGW-Copyright.txt) を収録しています。

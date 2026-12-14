@@ -1,0 +1,45 @@
+<dialog id="diary">
+ <div class="hubHead"><h2>こはくの手帳</h2><button id="closeDiary" aria-label="閉じる">×</button></div>
+ <div class="diaryTabs"><button data-section="days">思い出</button><button data-section="work">調べもの</button><button data-section="prefs">距離感</button></div>
+ <section id="days">
+  <div class="journalIntro">
+   <b id="journalTitle">話の続きを、また明日。</b>
+   <p id="journalSubtitle"></p>
+   <div class="diaryActions"><button id="demoDay">声かけを試す</button><button id="openPrefs">記憶の設定</button></div>
+  </div>
+  <div id="memories"></div>
+  <details id="shareDiary">
+   <summary>ほかの端末と手動で同期</summary>
+   <p>同じサーバーを使う端末で同じ共有コードを入力し、それぞれで「同期」を押します。思い出とその削除情報だけを暗号化して統合します。コードは復元できません。ほかの人に渡さないでください。</p>
+   <input id="shareKey" type="password" autocomplete="off" placeholder="32文字の共有コード" maxlength="32">
+   <div class="diaryActions"><button id="newKey">コード発行</button><button id="seeKey">表示</button><button id="syncNow">同期</button></div>
+  </details>
+ </section>
+ <section id="work" hidden>
+  <p>気になることを1件ずつ、こはくが調べて出典付きで残します。調査中もほかの操作ができます。</p>
+  <textarea id="researchTopic" rows="2" maxlength="160" placeholder="週末に行ける東京の企画展を調べて"></textarea>
+  <p>調査文だけを OpenAI のウェブ検索に送ります。API 料金がかかります。アプリを開いたままお待ちください。</p>
+  <div class="diaryActions"><button id="researchStart">調査を依頼する</button><button id="researchStop" hidden>中止</button></div>
+  <div id="findings"></div>
+ </section>
+ <section id="prefs" hidden>
+  <label><input type="checkbox" id="autoDiary">会話から思い出を自動で残す</label>
+  <p>常駐モードで話した好みや目標、出来事をこの端末に保存。AI 会話には関連する思い出を最大6件渡します。オフにすると新たな記録と参照を停止します。</p>
+  <label>話の続きを聞く頻度<select id="daily"><option value="0">自分からは聞かない</option><option value="1">1日1回まで</option><option value="2">1日2回まで</option></select></label>
+  <p>朝8時から夜10時まで、端末の操作やカメラで動きを検知したとき。本人の識別はできません。周りの人にも話題が聞こえる場合があります。</p>
+  <label><input type="checkbox" id="readFirst">声かけも Irodori で読む</label>
+  <label><input type="checkbox" id="playful">気分に合わせた待機中のしぐさ</label>
+  <label><input type="checkbox" id="waveBack">左右に手を振る動きに反応する</label>
+  <p>カメラの動きは端末内で判定します。腕の代わりに、こはくが笑顔やウィンクで応えます。</p>
+  <div class="diaryActions"><button id="restDay">今日はおやすみ</button><button id="wipeDay">思い出を全消去</button></div>
+ </section>
+ <p id="diaryStatus" role="status"></p>
+</dialog>
+<dialog id="photoAsk">
+ <div class="hubHead"><h2>これを見て</h2><button id="cancelPhoto" aria-label="閉じる">×</button></div>
+ <canvas id="stillPhoto"></canvas>
+ <input id="photoText" placeholder="これは何かな？" maxlength="200">
+ <p>送信ボタンで、この1枚と質問だけを OpenAI に送ります。API 料金がかかります。こはくには写真や質問を保存しません。</p>
+ <div class="diaryActions"><button id="retakePhoto">撮り直す</button><button id="sendPhoto">この写真を送信</button></div>
+ <p id="photoWarning" role="status"></p>
+</dialog>

@@ -1,0 +1,16 @@
+[Unit]
+Description=Kohaku Link HTTPS API backend
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+UMask=0077
+ExecStart=%h/.local/bin/kohaku-server --wan https://kohaku.example.com
+Restart=on-failure
+RestartSec=15
+NoNewPrivileges=true
+LimitCORE=0
+
+[Install]
+WantedBy=default.target

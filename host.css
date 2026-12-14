@@ -1,0 +1,22 @@
+#linkPanel{border:0;margin:auto;border-radius:26px;max-width:94vw;width:435px;max-height:94dvh;padding:28px;background:#fffaf8;color:#272344;box-shadow:0 20px 90px #100a3450;font:14px/1.6 'Yu Gothic UI',sans-serif;overflow:auto}
+#linkPanel::backdrop{background:#120d35a6;backdrop-filter:blur(8px)}
+#linkPanel h2{margin:2px 0 12px;font-size:23px}
+#linkPanel p{margin:10px 0 14px}
+#linkPanel .linkTag{font-size:11px;letter-spacing:.18em;font-weight:800;color:#8955a7}
+#linkPanel #linkClose{position:absolute;right:15px;top:14px;color:#403556;font-size:22px}
+#linkPanel #linkAddress{color:#272344;display:block;width:100%;padding:10px;margin:5px 0 17px;border-radius:10px;border:1px solid #d7cde2;background:white;font-size:16px}
+#linkPanel label{font-weight:700}
+.linkOpt{display:flex;align-items:start;gap:8px;line-height:1.6;border-radius:14px;padding:13px;background:#f2eaf6}
+.linkOpt input{width:18px;height:18px;accent-color:#644391;flex:none}
+.linkOpt small,.linkSmall{display:block;font-weight:500;color:#6b617b;font-size:12px}
+#linkPanel .linkAction{width:100%;padding:13px;background:#503869;color:#fff;font-size:15px;font-weight:700;border-radius:17px;cursor:pointer}
+#linkPanel button:disabled{opacity:.5}
+#linkActive{text-align:center}
+#linkQR svg{display:block;width:min(228px,41vh);height:auto;margin:auto;border-radius:14px}
+#linkCode{font-size:19px;font-weight:700;letter-spacing:.05em}
+#linkIP{margin-top:6px}
+#linkStatus{font-weight:700;color:#366557;background:#def5ed;padding:7px;border-radius:11px}
+#linkError:empty{display:none}
+#linkError{color:#aa3555}
+#dock #androidLink{color:#c9f4ef}
+body.hosting #room{pointer-events:none}
