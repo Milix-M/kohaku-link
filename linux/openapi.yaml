@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Kohaku Link WAN API
-  version: 1.12.7
+  version: 2.0.0
   description: |
     個人用 HTTPS API。Android 等のネイティブクライアントから利用します。
     全操作で Authorization ヘッダーに Bearer と43文字の WAN トークンを指定します。
@@ -95,7 +95,11 @@ paths:
                 type: object
                 properties:
                   memory: {type: string}
-                  kind: {type: string}
+                  kind: {type: string, description: 出来事・好み・目標・日課・人間関係・気持ち・ふたり・続き または空文字}
+                  topic: {type: string, description: 話題の名前}
+                  basis: {type: string, enum: [明言, 要確認, '']}
+                  quote: {type: string, description: 今回の発言内の根拠}
+                  replaces: {type: string, description: 訂正候補の対象ID。適用には利用者の確認が必要}
                   mood: {type: string}
                   revisit: {type: string}
                   question: {type: string}
@@ -233,6 +237,7 @@ paths:
               required: [id, sdp, voice]
               properties:
                 id: {$ref: '#/components/schemas/ID'}
+                facts: {type: string, description: 許可された通話開始時の参考情報。JSON文字列、UTF-8 で15000バイトまで}
                 sdp: {type: string, description: WebRTC の音声用 SDP。映像は非対応。}
                 voice: {type: string, enum: [IroA, IroB, IroC, marin, shimmer, coral]}
                 time: {type: string, example: '2026-12-14T18:30'}

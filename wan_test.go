@@ -80,6 +80,16 @@ func TestPublicAPI(t *testing.T) {
 	check("POST", "/v1/assistant/transcribe", "{}", 403)
 	check("POST", "/v1/assistant/explore", "{}", 403)
 	check("POST", "/v1/assistant/journal", "{}", 404)
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	sealed := strings.Repeat("c", 80)
+	put := `{"op":"put","token":"` + strings.Repeat("b", 64) + `","sealed":"` + sealed + `"}`
+	get := `{"op":"get","token":"` + strings.Repeat("b", 64) + `"}`
+	check("POST", "/v1/memory/archive", put, 401, func(r *http.Request) { r.Header.Del("Authorization") })
+	check("POST", "/v1/memory/archive", put, 200)
+	check("POST", "/v1/memory/archive", put, 409)
+	if !strings.Contains(check("POST", "/v1/memory/archive", get, 200), sealed) {
+		t.Fatal("WAN archive")
+	}
 	api.calls = true
 	check("POST", "/v1/assistant/explore", "{}", 410)
 	check("POST", "/v1/assistant/ask", "{}", 410)

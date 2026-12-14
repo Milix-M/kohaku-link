@@ -7,6 +7,7 @@ function showTools(open){
  else if($('resident').contains(document.activeElement))$('moreTools').focus({preventScroll:true})
 }
 $('moreTools').onclick=()=>showTools(true)
+$('writeHome').onclick=()=>{showTools(true);$('hubText').focus()}
 $('lessTools').onclick=()=>showTools(false)
 $('voiceNext').onclick=()=>pendingReport?openDiary('work'):openBook('alerts')
 $('voiceAction').onclick=()=>{

@@ -150,7 +150,7 @@ func dispatchLink(w http.ResponseWriter, r *http.Request, b []byte, calls bool) 
 	switch path {
 	case "/iro/state":
 		b = []byte("{}")
-	case "/iro/say":
+	case "/iro/say", "/archive":
 	case "/register":
 		b = []byte(`{"saved":true}`)
 	case "/refresh", "/forget", "/connect", "/ask", "/explore", "/transcribe":
@@ -163,6 +163,10 @@ func dispatchLink(w http.ResponseWriter, r *http.Request, b []byte, calls bool) 
 	r.Header.Set("Content-Type", "application/json")
 	r.Body = io.NopCloser(bytes.NewReader(b))
 	r.ContentLength = int64(len(b))
+	if path == "/archive" {
+		archiveRequest(w, r)
+		return
+	}
 	if strings.HasPrefix(path, "/iro/") {
 		iroRequest(w, r)
 		return

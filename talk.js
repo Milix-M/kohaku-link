@@ -150,6 +150,7 @@ function assistantFailure(path,res){
 async function apiPost(path,body,signal){
  const res=await fetch('/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal,keepalive:path==='forget',redirect:'error',cache:'no-store'})
  if(!res.ok){
+  if(path==='archive')throw Object.assign(Error(({409:'保管先の手帳が更新されています。上書きを止めました。',404:'保管先、復元キー、または接続先のバージョンを確認してください。',507:'保管先に空き容量がありません。'})[res.status]||'保管先に接続できません。手帳は端末に残っています。'),{status:res.status})
   if(path==='ask'||path==='transcribe')throw assistantFailure(path,res)
   const errors={507:'暗号化して保存できません。保存のチェックを外すと今回のみ使用できます。',409:'保存されたキーを読み込めません。保存状態を確認してください。',401:'APIキーが無効です。キーをご確認ください。',403:'APIへのアクセスが許可されていません。',410:'接続用キーの保持期限が切れました。再設定してください。',429:'APIの利用上限または残高を確認してください。',400:'接続設定を確認してください。',404:'Realtime モデルの利用権限を確認してください。'}
   throw Error(errors[res.status]||'OpenAI に接続できません。ネットワークを確認してください。')
@@ -320,7 +321,7 @@ async function beginCall(){
   if(c!==call)return
   await pc.setLocalDescription(offer)
   if(c!==call)return
-  const sdp=await apiPost('connect',{id:lease,sdp:offer.sdp,voice:$('timbre').value,pace:pace(),time:stamp(),avatar:c.avatar,avatarVersion:2},c.abort.signal)
+  const sdp=await apiPost('connect',{id:lease,sdp:offer.sdp,voice:$('timbre').value,pace:pace(),time:stamp(),facts:window.callMemory?.()||'',avatar:c.avatar,avatarVersion:2},c.abort.signal)
   if(call===c)await pc.setRemoteDescription({type:'answer',sdp})
  }catch(e){
   if(trial===turn&&phase==='joining'&&e.name!=='AbortError')fail(e.name==='Error'?e.message:'音声接続に失敗しました。マイクと通信環境を確認してください。')

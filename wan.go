@@ -145,6 +145,7 @@ func (a *wanAPI) permit(costly bool) bool {
 
 var routes = map[string]string{
 	"/v1/assistant/explore": "/explore",
+	"/v1/memory/archive":    "/archive",
 	"/v1/assistant/ask":     "/ask", "/v1/assistant/transcribe": "/transcribe",
 	"/v1/status": "/hello", "/v1/audio/status": "/iro/state", "/v1/realtime/status": "/key/status",
 	"/v1/audio/speech": "/iro/say", "/v1/realtime/sessions": "/register",
@@ -213,7 +214,7 @@ func (a *wanAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	limit := int64(4096)
-	if path == "/explore" || path == "/connect" || path == "/ask" || path == "/transcribe" {
+	if path == "/archive" || path == "/explore" || path == "/connect" || path == "/ask" || path == "/transcribe" {
 		limit = voiceLimit(path)
 	}
 	b, err := io.ReadAll(io.LimitReader(r.Body, limit+1))

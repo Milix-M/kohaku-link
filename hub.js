@@ -36,7 +36,7 @@
   const waiting=waking&&context?.state==='running'
   const hint=job?.state||(listen?'聞いているよ':tipUntil>now?lastTip:
     waking&&!waiting?'待機を開始する':
-    waiting?(cloudOK()?'「ねぇ、こはく」と呼んでね':'「ねぇ、こはく」を試す'):
+    waiting?(cloudOK()?'「ねぇ、こはく」と呼んでね':'「ねぇ、こはく」と呼んでみて'):
     wakeOK()&&!readyStream&&!opening?'会話用マイクをオンにする':
     wakeOK()?'呼びかけを準備中':cloudOK()?'話しかける':'声で呼ぶ設定')
   label('hubInfo',hint)
@@ -45,7 +45,9 @@
   $('voiceHome').classList.toggle('working',!!job)
   $('voiceAction').setAttribute('aria-label',hint)
   $('voiceNext').hidden=!pendingReport&&!a
-  if(pendingReport||a)label('voiceNext',pendingReport?'調べものが終わったよ　›':next)
+  renderWelcome(now,active)
+  if(pendingReport||a)label('voiceNext',pendingReport?'調べものが終わったよ　›':
+   plansVisible||next.startsWith('タイマー　残り ')?next:'このあとの予定を見る　›')
  }
  function detach(){
   sequence++;listen=null
@@ -214,7 +216,10 @@
     work.openMenu=line;return
    }
    hideTopic()
-   let text=picture?null:store.local(line,{...roomWeather.summary(),plans:data?.plan||[]})
+   if(!picture&&/^(?:記憶|思い出|手帳)(?:を)?(?:見せて|開いて)[。！]*$/.test(line)){work.openMenu='手帳';return}
+   if(picture)memory.clearFocus()
+   const ephemeral=journal.sensitive(line)||memory.paused()
+   let text=picture?null:memory.local(line)??store.local(line,{...roomWeather.summary(),plans:data?.plan||[]})
    if(text===null){
     if(!cloudOK()&&auto()&&journal.guess(line,Date.now())&&!journal.sensitive(line)){
      const entry=learnFrom(line,{})
@@ -223,15 +228,18 @@
     if(!cloudOK()){openBook('settings');label('bookStatus','自由会話には保存済みキーと AI の有効化が必要です。');$('hubText').value=line;return}
     step(work,'返事を考えています')
     if($('aiMotion').checked&&$('motionStyle').value!=='manual')livePose.play({expression:'thinking',gesture:'up'},.48)
-    const learn=auto()&&!picture&&!journal.sensitive(line)
-    const facts=picture?'':JSON.stringify({memory:store.state.facts.slice(0,12).map(x=>x.slice(0,100)),recent:store.state.history.slice(-4),...(auto()?journal.context(line):{})})
+    const learn=auto()&&!picture&&!ephemeral
+    const {facts,references}=picture?{facts:'',references:[]}:memory.prepare(line)
     const answer=JSON.parse(await post('ask',{line,facts,time:stamp(),learn,picture}))
     text=typeof answer.reply==='string'?answer.reply.trim():''
     work.pose={expression:answer.expression,gesture:answer.gesture,next_gesture:answer.next_gesture}
-    if(!picture)work.proposal=proposal(answer)
+    if(!picture&&!ephemeral)work.proposal=proposal(answer)
     if(!text)throw Error('応答を取得できませんでした。接続先を更新してください。')
-    if(learn&&auto())learnFrom(line,answer)
-    if(!picture&&!journal.sensitive(line))store.commit(s=>{s.history.push({user:line.slice(0,200),reply:text.slice(0,240)});s.history=s.history.slice(-4)})
+    try{
+     if(learn&&auto())learnFrom(line,answer,references)
+     if(!picture&&!ephemeral&&memory.history()&&!journal.sensitive(text))
+      store.commit(s=>{s.history.push({scope:memory.scope(),user:line.slice(0,200),reply:text.slice(0,240)});s.history=s.history.slice(-4)})
+    }catch(e){work.warning=e.message}
    }
    if(id){forget(id);id=''}
    step(work,'返事を準備中')
@@ -319,16 +327,12 @@
    row(name,['shopping','todos'].includes(page)?'完了':'削除',()=>store.commit(s=>s[page].splice(i,1)))
   })
   if(!list.children.length)list.textContent='まだありません'
-  if(page==='facts'&&store.state.history.length){
-   row('最近の AI 会話（最大4往復）','履歴を消す',()=>store.commit(s=>s.history=[]))
-   for(const x of store.state.history.slice().reverse()){
-    const p=document.createElement('p');p.textContent='あなた　'+x.user+' ／ こはく　'+x.reply;list.append(p)
-   }
-  }
+
  }
  function openBook(name){
+  if(name==='facts'){openDiary();return}
   if(job?.first)stopTurn()
-  $('openDays').hidden=name!=='facts'
+  $('openDays').hidden=true
   hideCheck();page=name;detach()
   if(!$('hubBook').open)$('hubBook').showModal()
   $('hubBook').scrollTop=0
@@ -341,10 +345,10 @@
   if(opt){updateSettings();return}
   clearSetup()
   $('bookItem').value=''
-  $('bookItem').placeholder=({alerts:'予定の内容',facts:'覚えてほしいこと',shopping:'買うもの',todos:'やること'})[name]
+  $('bookItem').placeholder=({alerts:'予定の内容',shopping:'買うもの',todos:'やること'})[name]
   $('bookWhen').hidden=$('timerPresets').hidden=!timed
   $('bookAt').value=stamp(new Date(Date.now()+3600000))
-  label('bookTip',timed?'こはくを開いたまま使ってね。終了中・スリープ中は鳴りません。':name==='facts'?'この端末に保存します。自由会話には新しい記憶12件と直近4往復を使用します。':'この端末に保存します。終わったら完了を押してね。')
+  label('bookTip',timed?'こはくを開いたまま使ってね。終了中・スリープ中は鳴りません。':'この端末に保存します。終わったら完了を押してね。')
   showRows()
  }
  function timerChange(fn){
@@ -437,7 +441,7 @@
  }
  // COMPANION
  window.hubReturnToRoom=()=>{
-  if(auto()&&journal.next(Date.now(),Number($('daily').value)))return true
+  if(auto()&&journal.next(Date.now(),Number($('daily').value),memory.access()))return true
   if(!visible()||job||listen||inQuiet()||!$('hubReturn').checked)return false
   roomLine('おかえり！ '+store.local('今日の予定',{plans:data?.plan||[]}),9500)
   livePose.play({expression:'smile',gesture:'lean',next_gesture:'wink'})

@@ -189,6 +189,11 @@ func TestAssistant(t *testing.T) {
 			if json.NewDecoder(r.Body).Decode(&a) != nil || a["store"] != false || !strings.Contains(a["input"].(string), "紅茶") || a["text"] == nil {
 				t.Fatal("memory")
 			}
+			schema := a["text"].(map[string]any)["format"].(map[string]any)["schema"].(map[string]any)
+			props := schema["properties"].(map[string]any)
+			if props["basis"] == nil || props["replaces"] == nil || props["topic"] == nil || props["quote"] == nil || len(props) != len(schema["required"].([]any)) || schema["additionalProperties"] != false {
+				t.Fatal("incomplete memory schema")
+			}
 			// Responses returns formatting metadata at top-level text, unlike
 			// the transcription API where text is the transcript itself.
 			body = `{"object":"response","status":"completed","text":{"format":{"type":"json_schema","name":"kohaku_reply","strict":true}},"output":[{"type":"message","content":[{"type":"output_text","text":"{\"reply\":\"紅茶だね。\",\"action\":\"none\"}"}]}]}`
@@ -202,7 +207,7 @@ func TestAssistant(t *testing.T) {
 	if post("/transcribe", map[string]any{"id": id, "pcm": make([]byte, 800000)}, 200) != "こんにちは" {
 		t.Fatal("stt")
 	}
-	if !strings.Contains(post("/ask", map[string]string{"id": id, "line": "好きな飲み物は？", "facts": "紅茶"}, 200), "紅茶だね") {
+	if !strings.Contains(post("/ask", map[string]any{"id": id, "line": "好きな飲み物は？", "facts": "紅茶", "learn": true}, 200), "紅茶だね") {
 		t.Fatal("answer")
 	}
 	post("/forget", map[string]string{"id": id}, 204)

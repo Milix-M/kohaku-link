@@ -1,12 +1,13 @@
 // Pure local commands. Model output is never run through this parser.
 function hubStore(storage){
- const key='kohakuAssistant1'
+ const key='kohakuAssistant2'
  const empty=()=>({alerts:[],facts:[],shopping:[],history:[],todos:[]})
  let state=empty()
  try{
-  const old=JSON.parse(storage[key]||'{}')
+  const old=JSON.parse(storage[key]||storage.kohakuAssistant1||'{}')
   for(const k of Object.keys(state))if(Array.isArray(old[k]))state[k]=old[k]
  }catch{}
+ let recall=null
  const commit=change=>{
   const next=JSON.parse(JSON.stringify(state))
   change(next)
@@ -29,6 +30,7 @@ function hubStore(storage){
   return when(at)+'に「'+label+'」をお知らせするね。'
  }
  function remember(k,t){
+  if(k==='facts'&&recall)return recall(t)
   const item=t.trim().replace(/^[、,]|[。！]$/g,'')
   if(!item||item.length>180)return '短い言葉で教えてね。'
   if(state[k].includes(item))return 'もう入っているよ。'
@@ -102,5 +104,5 @@ function hubStore(storage){
  function clean(t){
   return t.replace(/(?:の予定)?(?:を|って|と)?(?:教えて|お?知らせて|通知して|リマインドして|予定に入れて|登録して|思い出させて)$/,'')||'リマインダー'
  }
- return {get state(){return state},commit,local,add,remember,duration,when}
+ return {get state(){return state},setRecall(fn){recall=fn},commit,local,add,remember,duration,when}
 }

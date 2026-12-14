@@ -1,9 +1,17 @@
- const journal=companionJournal(prefs), diary=$('diary')
+ const journal=companionJournal(prefs,store.state.facts),diary=$('diary')
+ // Preserve v1 for rollback. Take a separate snapshot of v2 tasks and
+ // reminders, without leaving a second copy of migrated notes or old chats.
+ if(!journal.fault&&!prefs.kohakuAssistant2){
+  try{store.commit(s=>{s.facts=[];s.history=[]})}catch{}
+ }
+ const memory=personalMemory(journal,store,prefs)
+ store.setRecall(text=>memory.paused()?'記憶をお休み中だよ。':memory.remember(text))
+ window.callMemory=()=>memory.prepare('',Date.now(),true).facts
  const wave=waveDetector()
  let activeTopic=null,lastActivity=0,lastTouch=0,idleAt=Date.now()+39000,lastWave=0
  let researchTask=null,reports=[],pendingReport=false,section='days'
  try{reports=JSON.parse(prefs.kohakuReports||'[]')}catch{}
- const auto=()=>$('autoDiary').checked
+ const auto=memory.auto
  const friendly=()=>visible()&&!job&&!listen&&!speaking&&!preparing&&!demo&&!window.voiceBusy&&!$('hubText').value&&!$('hubText').matches(':focus')
  const notice=t=>label('diaryStatus',t)
  const el=(tag,t)=>{const n=document.createElement(tag);n.textContent=t;return n}
@@ -33,14 +41,14 @@
    nextIdle()
   }
  }
- function learnFrom(line,answer){
+ function learnFrom(line,answer,refs=[]){
   if(!auto())return null
-  const entry=journal.learn(line,answer)
-  if(entry)note('手帳に残したよ ・ '+entry.kind)
+  const entry=journal.learn(line,answer,Date.now(),refs)
+  if(entry)note(entry.source==='候補'?'手帳に確認したいことがあるよ':'手帳に残したよ ・ '+entry.kind)
   return entry
  }
  function paintDiary(){
-  label('moodButton',journal.mood())
+  label('moodButton',memory.paused()?'記憶を休止中':auto()?journal.mood():'手帳')
   $('resultChip').hidden=!pendingReport&&!researchTask
   label('resultChip',researchTask?'調べものをしています…　›':'調べものが終わったよ　›')
  }
@@ -53,7 +61,7 @@
   window.voiceBusy=true
   try{
    if(!preview){
-    journal.asked(entry,now)
+    journal.asked(entry,now);memory.mark(entry)
     activeTopic=entry;$('afterTalk').hidden=false
    }
    const text=entry.question
@@ -75,12 +83,12 @@
   if(activeTopic&&now-activeTopic.asked>45000&&!job)hideTopic()
   if(!friendly()||now-lastTouch<3800||now-lastWave<4000||inQuiet()||!$('subtitle').hidden)return
   if(auto()&&now-lastActivity<75000){
-   const topic=journal.next(now,Number($('daily').value))
+   const topic=journal.next(now,Number($('daily').value),memory.access())
    if(topic){speakFirst(topic);return}
   }
   if(now>=idleAt&&canMove()&&!livePose.busy()){
    nextIdle()
-   const [expression,gesture]=gestures[journal.mood()]||gestures['穏やか']
+   const [expression,gesture]=auto()&&gestures[journal.mood()]||gestures['穏やか']
    livePose.play({expression,gesture:Math.random()<.32?'scan':gesture},$('motionStyle').value==='calm'?.38:.64)
   }
  }
@@ -101,6 +109,7 @@
   input.checked=prefs[id]==='yes'||(id==='playful'&&prefs[id]===undefined)
   input.onchange=()=>{
    prefs[id]=input.checked?'yes':'no'
+   if(id==='autoDiary'){memory.clearFocus();refreshPrivacy(false);paint()}
    if(id==='autoDiary'&&!input.checked){hideTopic();notice('自動記録と参照、声かけを停止しました。')}
    if(id==='readFirst'&&input.checked)notice('周囲に聞こえる場合があります。近くに人がいるときはご注意ください。')
    modes()
@@ -117,62 +126,22 @@
   journal.db.rest=journal.db.rest>Date.now()?0:journal.future(Date.now(),1,8)
   journal.save();modes()
  }
- $('wipeDay').onclick=()=>{
-  if(!confirm('手帳の思い出をすべて消しますか？通常の記憶と会話履歴は「記憶」から消せます。'))return
-  for(const e of [...journal.db.entries])journal.remove(e.id)
-  journal.db.since=0;journal.save();hideTopic();notice('思い出を消去しました。')
- }
- function memories(){
-  const list=$('memories'),rows=journal.db.entries
-  list.replaceChildren()
-  label('journalTitle',auto()?'こはくは今、'+journal.mood()+'。':'話の続きを、また明日。')
-  label('journalSubtitle',auto()?'思い出 '+rows.length+'件 ・ '+($('daily').value==='0'?'自発的な声かけはオフ':'声かけは1日'+$('daily').value+'回まで'):'「記憶の設定」で会話からの自動記録と、声をかける頻度を選べます。')
-  if(!rows.length)list.append(el('p','「明日、面接なんだ」と話すと、翌日にこはくが結果を聞けるようになります。デモは保存されません。'))
-  for(const e of rows){
-   const article=el('article','')
-   article.append(el('small',e.kind+'　'+detail(e.at)),el('strong',e.note))
-   if(e.question){
-    const when=e.asked?'声かけ済み':e.due<Date.now()-604800000?'期限終了':detail(e.due)+' 以降'
-    article.append(el('p',when+'　「'+e.question+'」'))
-   }
-   button(article,'編集',()=>{
-    const memo=el('input',''),q=el('input',''),at=el('input','')
-    memo.value=e.note;memo.maxLength=100;memo.placeholder='思い出'
-    q.value=e.question;q.maxLength=84;q.placeholder='次回聞くこと（空欄で解除）'
-    at.type='datetime-local';at.value=stamp(new Date(e.due>Date.now()?e.due:journal.future(Date.now())))
-    article.replaceChildren(memo,q,at)
-    button(article,'保存',()=>{
-     if(!memo.value.trim()||journal.sensitive(memo.value+q.value))return notice('個人情報や秘密を含まない短い内容にしてください。')
-     const due=Date.parse(at.value)
-     if(q.value.trim()&&!(due>Date.now()))return notice('今より後の時刻を指定してください。')
-     Object.assign(e,{note:memo.value.trim(),question:q.value.trim(),due:q.value.trim()?due:0,asked:0,updated:Date.now()})
-     journal.save();memories()
-    })
-    button(article,'取消',memories)
-   })
-   if(e.question&&!e.asked)button(article,'この話は聞かない',()=>{
-    Object.assign(e,{question:'',due:0,updated:Date.now()});journal.save();memories()
-   })
-   button(article,'削除',()=>{
-    if(!confirm('この思い出を削除しますか？ 会話履歴は「記憶」で別に削除できます。'))return
-    journal.remove(e.id);hideTopic();memories()
-   })
-   list.append(article)
-  }
- }
+ // MEMORY_UI
  function openDiary(tab='days'){
   if(job?.first)stopTurn()
   if(job){note('返事が終わるか、停止してから開いてね。');return}
   detach();hideTopic()
   if($('hubBook').open)$('hubBook').close()
   if(!diary.open)diary.showModal()
-  section=tab;diary.scrollTop=0;notice('')
+  if(section==='prefs'&&tab!=='prefs')archive.hide()
+  section=tab;diary.scrollTop=0;notice(journal.fault)
   for(const b of diary.querySelectorAll('[data-section]')){
    $(b.dataset.section).hidden=b.dataset.section!==tab
    b.setAttribute('aria-pressed',String(b.dataset.section===tab))
   }
-  if(tab==='days')memories()
-  if(tab==='prefs')modes()
+  if(tab==='days'){resetFilter();memories()}
+  if(tab==='prefs'){modes();refreshPrivacy()}
+  if(tab==='review')review()
   if(tab==='work'){pendingReport=false;renderReports()}
  }
  for(const b of diary.querySelectorAll('[data-section]'))b.onclick=()=>openDiary(b.dataset.section)

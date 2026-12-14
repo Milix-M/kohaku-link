@@ -41,6 +41,9 @@ func listen(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch {
+	case r.Method == "POST" && r.URL.Path == "/archive":
+		archiveRequest(w, r)
+		return
 	case r.Method == "POST" && r.URL.Path == "/link":
 		manageLink(w, r)
 		return
@@ -95,7 +98,7 @@ func run() error {
 			conn.SetDeadline(time.Now().Add(2 * time.Second))
 			fmt.Fprintf(conn, "GET / HTTP/1.1\r\nHost: %s\r\nConnection: close\r\n\r\n", addr)
 			buf, _ := io.ReadAll(io.LimitReader(conn, 2048))
-			if bytes.Contains(buf, []byte("こはく | Irodori Link 1.12.7")) {
+			if bytes.Contains(buf, []byte("こはく | Irodori Link 2.0.0")) {
 				return launch(origin)
 			}
 		}

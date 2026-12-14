@@ -58,9 +58,9 @@ final class LinkClient {
   }},new SecureRandom());
   factory=tls.getSocketFactory();
  }
- static int limit(String path){return "/transcribe".equals(path)?1100000:"/ask".equals(path)?460000:64000;}
+ static int limit(String path){return "/archive".equals(path)?3145728:"/transcribe".equals(path)?1100000:"/ask".equals(path)?460000:64000;}
  static boolean allowed(String path){
-  return Arrays.asList("/hello","/iro/state","/iro/say","/key/status","/register","/ask","/explore","/transcribe","/connect","/refresh","/forget").contains(path);
+  return Arrays.asList("/hello","/iro/state","/iro/say","/key/status","/register","/ask","/archive","/explore","/transcribe","/connect","/refresh","/forget").contains(path);
  }
  static String route(String path)throws IOException{
   switch(path){
@@ -71,6 +71,7 @@ final class LinkClient {
    case "/register":return "/v1/realtime/sessions";
    case "/transcribe":return "/v1/assistant/transcribe";
    case "/explore":return "/v1/assistant/explore";
+   case "/archive":return "/v1/memory/archive";
    case "/ask":return "/v1/assistant/ask";
    case "/connect":return "/v1/realtime/calls";
    case "/refresh":return "/v1/realtime/refresh";
@@ -85,7 +86,7 @@ final class LinkClient {
   if(!wan)c.setSSLSocketFactory(factory);
   boolean get=wan&&route(path).endsWith("/status");
   if(wan&&path.equals("/register"))body="{}".getBytes(StandardCharsets.UTF_8);
-  c.setConnectTimeout(wan?9000:4000);c.setReadTimeout(path.equals("/iro/say")?100000:path.equals("/explore")?65000:(path.equals("/ask")||path.equals("/transcribe")||path.equals("/connect"))?26000:5000);
+  c.setConnectTimeout(wan?9000:4000);c.setReadTimeout(path.equals("/iro/say")?100000:path.equals("/explore")?65000:(path.equals("/ask")||path.equals("/transcribe")||path.equals("/archive")||path.equals("/connect"))?26000:5000);
   c.setUseCaches(false);c.setInstanceFollowRedirects(false);
   c.setRequestMethod(get?"GET":"POST");c.setRequestProperty("Content-Type","application/json");
   c.setRequestProperty("Authorization",auth);if(!wan)c.setRequestProperty("X-Kohaku-Device",id);

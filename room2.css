@@ -1,0 +1,109 @@
+/* 窓辺のこはく */
+body.room{--ink:#213943;--accent:#ffdc9e;--muted:#fff0db;--glass:#12202f9c}
+body[data-light=sunset]{--accent:#ffd4ae;--glass:#301f32b0}
+body[data-light=night]{--accent:#ffdaa5;--glass:#10142cb0}
+body.room #vista{object-fit:cover;object-position:42% 50%}
+#windowShade{position:absolute;inset:0;pointer-events:none;background:linear-gradient(90deg,#06101e32 0,#09122524 32%,transparent 60%)}
+#salute{display:none}
+body.room.ready.hubHome:not(.toolsOpen) #homeColumn{width:37%;left:5.4%;gap:clamp(13px,3.4vh,42px);top:5%;bottom:6%}
+body.room.ready.hubHome:not(.toolsOpen) #dial{display:flex;flex-direction:column;align-items:stretch;max-width:100%;width:max-content;text-shadow:0 1px 12px #0005}
+body.room.ready.hubHome:not(.toolsOpen) #roomClock{font-size:min(12.1vw,19.2vh);line-height:1.04;letter-spacing:-.045em;margin:.06em 0 .05em -.035em}
+body.room.ready.hubHome:not(.toolsOpen) #calendarDay{font-size:clamp(13px,min(1.9vw,3.25vh),26px);color:#fff6e7;letter-spacing:.115em}
+body.room.ready.hubHome:not(.toolsOpen) #conditions:not([hidden]){font-size:clamp(13px,min(1.64vw,3.2vh),23px);margin-top:.36em}
+body.room.ready.hubHome:not(.toolsOpen) #outlook:not([hidden]){color:#eeeef2;font-size:clamp(12px,min(1.42vw,2.6vh),21px)}
+body.room.ready.hubHome:not(.toolsOpen) #salute{display:block;order:4;margin-top:clamp(16px,4vh,54px);color:white;overflow:hidden;text-overflow:ellipsis;font-size:clamp(19px,min(2.8vw,4.6vh),40px);font-weight:500;letter-spacing:.06em;line-height:1.4}
+#salute #greeting{display:block;max-width:32vw;overflow:hidden;text-overflow:ellipsis}
+body.room.ready.hubHome:not(.toolsOpen) #voiceHome{max-width:100%;gap:clamp(13px,4vh,42px);margin-top:-1.9vh}
+#voiceHome #storyHome,#voiceHome #voiceNext{font-size:clamp(13px,min(1.54vw,2.85vh),19px);background:none;display:flex;max-width:100%;gap:.6em;align-items:center;color:var(--accent);padding:0;min-height:24px;line-height:1.55;border:none;text-shadow:0 1px 8px #0007;border-radius:0}
+#voiceHome #storyHome span:first-of-type{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#voiceHome #storyHome span:last-child{font:1.45em/1 Arial;margin-top:-.1em}
+#voiceHome #storyHome:hover{color:white}
+#voiceHome #storyHome[hidden],#voiceHome #voiceNext[hidden]{display:none}
+#voiceHome svg{fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;width:1.18em;height:1.18em;flex:none}
+#voiceHome #storyHome.waiting svg{fill:#ffd79d4a}
+#voiceHome #voiceLine{gap:6px;width:max-content;max-width:100%;isolation:isolate}
+#voiceHome #voiceLine button{background:var(--glass);color:white;border:1px solid #ffffff35;box-shadow:inset 0 1px 0 #ffffff09,0 4px 14px #0001;text-shadow:0 1px 2px #13232944}
+#voiceHome #voiceLine button:hover{background:#243447e6}
+#voiceHome #voiceAction{line-height:1.45;font-size:clamp(12px,1.36vw,18px);padding:9px 15px;gap:10px;min-height:40px}
+#voiceHome #voiceLine :is(#writeHome,#moreTools){width:40px;height:40px;min-height:0;min-width:0;flex:none;display:grid;place-items:center}
+#voiceHome #writeHome svg{width:18px;height:18px}
+#voiceHome #voiceHint{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+#voiceHome.hearing #voiceLine #voiceAction{border-color:#aaf7e7a3;background:#0a373ee0}
+#voiceHome.working #voiceLine #voiceAction{border-color:#ffe2a892}
+#voiceHome #voiceNext{order:-1;font-size:14px}
+body.room.ready.hubHome:not(.toolsOpen) #cat{left:74%;height:min(100dvh,71vw);bottom:-4dvh;top:auto}
+body.room.ready.hubHome:not(.toolsOpen) #subtitle{border:1px solid #fbe6c849;background:#12212eea;border-radius:20px;bottom:5.5%;right:4vw;padding:.7em 1.18em;line-height:1.63;font-size:clamp(15px,min(2vw,3.6vh),28px);max-height:27dvh;overflow:auto;white-space:pre-wrap}
+body.room.ready.hubHome:not(.toolsOpen) #subtitle[hidden]{display:none}
+body.room.ready.hubHome:not(.toolsOpen) #upcoming{max-width:32vw}
+#resident{background:linear-gradient(150deg,#19343df5,#111d2df7);border-color:#fff3;box-shadow:0 12px 52px #070e2244}
+#resident #hubMic{background:linear-gradient(110deg,#ffe1af,#ffcfb9);color:#433634}
+#resident #hubMic.active{background:#9aead9}
+#hubBook #openPersonal{font-size:13px;background:#f3e8d9;color:#554335;border-radius:12px;padding:9px 12px;width:100%;text-align:left;margin-bottom:6px}
+body.room :is(#hubBook,#devicePanel,#diary,#photoAsk,#proposal){background:#fffdf8;border:1px solid #fff9;color:var(--ink);box-shadow:0 20px 100px #0e15234d}
+body.room :is(#hubBook,#devicePanel,#diary,#photoAsk,#proposal)::backdrop{background:#05152380}
+body.room #diary{width:min(94vw,495px);padding:0 20px 20px;max-height:90dvh;scroll-padding:104px 0 12px}
+#diary>.hubHead{position:sticky;top:0;padding:15px 0 8px;background:#fffdf8;z-index:2}
+#diary .diaryTabs{position:sticky;top:57px;margin:0 0 10px;background:#fffdf8;padding:0 0 10px;z-index:1;border-bottom:1px solid #ede4d9;gap:4px}
+#diary .diaryTabs button{padding:8px 4px;font-size:13px;white-space:nowrap}
+#diary button,#diary details{color:var(--ink);background:#eff2ef;border-radius:12px}
+#diary .diaryTabs button[aria-pressed=true],#diary .ink,#diary #researchStart,body.room #bookTabs button[aria-pressed=true],body.room #hubBook #bookSave{background:#24535a;color:white}
+#diary h3{font-size:16px;margin:19px 0 9px}
+#diary p,#diary article small{color:#526566}
+#diary p#diaryStatus:not(:empty){background:#fff0d6;padding:10px 13px;border-radius:10px;color:#674023;position:sticky;top:116px;z-index:1}
+#diary #diaryStatus:empty{display:none}
+#diary article{border-color:#ede6d9;padding:12px 0}
+#diary .journalIntro{margin-top:6px;background:linear-gradient(120deg,#17323a,#27525a);color:white;padding:17px}
+#diary .journalIntro b{font-size:18px}
+#diary .journalIntro p{color:#d5e7e4;margin-bottom:5px}
+#diary .journalIntro button{background:#ffffff19;color:white}
+#diary .journalIntro #newMemo{background:#ffdaa9;color:#48301d}
+#diary .diaryActions button{padding:8px 5px}
+#diary .memoryActions{display:flex;flex-wrap:wrap;gap:5px}
+#diary .memoryActions button{margin:0}
+#diary .memoryActions button:last-child,#diary #wipeDay,#archiveOptions #archiveDelete{color:#974033;background:#fae8e1}
+#diary :is(input:not([type=checkbox]),textarea,select){width:100%;padding:9px 11px;font:inherit;color:var(--ink);background:white;border:1px solid #c9d5d4;border-radius:11px;min-width:0}
+#diary select{width:auto;max-width:60%}
+#diary textarea{display:block;margin:9px 0;resize:vertical}
+#diary input[type=checkbox]{accent-color:#265b63;flex:none}
+#diary label{white-space:normal}
+#diary label #myName{width:70%;margin-left:auto}
+#diary details{padding:12px 14px}
+#diary summary{font-size:14px}
+#diary #archiveOptions input{margin:6px 0}
+#diary #archiveOptions button{background:white;margin:3px}
+#diary #editor{margin:14px 0}
+#diary #saveProfile{width:100%}
+@media(max-height:540px){
+ body.room #diary{max-height:94dvh}
+ #diary>.hubHead{padding:7px 0 4px}
+ #diary .diaryTabs{top:45px;padding-bottom:6px}
+ #diary p#diaryStatus:not(:empty){top:92px}
+}
+@media(max-width:460px){body.room #diary{padding:0 13px 14px}#diary .diaryActions button{font-size:12px}}
+@media(orientation:portrait){
+ body.room #vista{object-position:69% 50%}
+ #windowShade{background:linear-gradient(180deg,#101d33cb 0,#0b193177 25%,transparent 58%,#07192f0d 75%,#04142e9c)}
+ body.room.ready.hubHome:not(.toolsOpen) #homeColumn{left:4%;width:92%;top:4%;bottom:4%;gap:5px;align-items:center}
+ body.room.ready.hubHome:not(.toolsOpen) #dial{align-items:center;width:auto;max-width:100%;transform:none!important}
+ body.room.ready.hubHome:not(.toolsOpen) #roomClock{font-size:min(19vw,9dvh)}
+ body.room.ready.hubHome:not(.toolsOpen) #calendarDay{font-size:clamp(13px,1.85dvh,22px)}
+ body.room.ready.hubHome:not(.toolsOpen) #conditions:not([hidden]){font-size:clamp(13px,1.95dvh,19px)}
+ body.room.ready.hubHome:not(.toolsOpen) #outlook:not([hidden]){font-size:clamp(12px,1.65dvh,17px)}
+ body.room.ready.hubHome:not(.toolsOpen) #salute{font-size:clamp(17px,2.7dvh,27px);letter-spacing:.08em;margin-top:1.3vh}
+ #salute #greeting{max-width:88vw}
+ body.room.ready.hubHome:not(.toolsOpen) #voiceHome{gap:9px;align-items:center;margin:0}
+ body.room.ready.hubHome:not(.toolsOpen) #storyHome,body.room.ready.hubHome:not(.toolsOpen) #voiceNext{font-size:14px}
+ body.room.ready.hubHome:not(.toolsOpen) #cat,body.room.ready.hubHome:not(.toolsOpen):has(#conditions:not([hidden])) #cat{height:min(68dvh,126vw);bottom:-2vh;left:50%}
+ body.room.ready.hubHome:not(.toolsOpen) #subtitle{bottom:18%;right:5%;max-width:90%;font-size:clamp(14px,2vh,22px);max-height:20dvh}
+ body.room.ready.hubHome:not(.toolsOpen) #upcoming{max-width:82vw}
+}
+@media(orientation:landscape) and (max-width:940px){
+ body.room.ready.hubHome:not(.toolsOpen) #homeColumn{width:43%;left:4%}
+ body.room.ready.hubHome:not(.toolsOpen) #voiceAction{padding:7px 10px;gap:6px}
+ #voiceHome #voiceLine :is(#moreTools,#writeHome){width:35px;height:35px}
+}
+@media(max-height:400px){
+ body.room.ready.hubHome:not(.toolsOpen) #homeColumn{gap:10px;top:3%;bottom:3%}
+ body.room.ready.hubHome:not(.toolsOpen) #salute{margin-top:9px;font-size:17px}
+ body.room.ready.hubHome:not(.toolsOpen) #voiceHome{gap:8px}
+}

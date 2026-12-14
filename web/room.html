@@ -1,4 +1,4 @@
-<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,"><title>こはく | Irodori Link 1.12.7</title>
+<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,"><title>こはく | Irodori Link 2.0.0</title>
 <style>
 @font-face{font-family:Outfit;src:url(data:font/woff2;base64,@@outfit@@) format('woff2');font-weight:400 600;font-display:swap}
 @font-face{font-family:ZenMaru;src:url(data:font/woff2;base64,@@zenmarugothic@@) format('woff2');font-weight:400 600;font-display:swap}
@@ -99,8 +99,9 @@ body.room{height:100dvh;overflow:hidden;background:#202441}
 }
 </style>
 <body class="room"><div id="roomUI">
-<canvas id="vista" aria-hidden="true"></canvas><div id="glints" aria-hidden="true"></div>
+<img id="vista" alt="" aria-hidden="true"><div id="windowShade"></div><div id="glints" aria-hidden="true"></div>
 <section id="dial">
+<div id="salute"><span id="greeting"></span></div>
 <div id="calendarDay"></div>
 <div id="roomClock"></div>
 <div id="conditions" hidden><svg viewBox="0 0 32 32" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path id="climate"/></svg><span id="meteo"></span><span id="todayRange"></span></div>
@@ -429,115 +430,10 @@ const starShape=new Path2D('M0-28Q4-4 23 0Q4 4 0 28Q-4 4-23 0Q-4-4 0-28')
 
 Object.assign(voices,@@web/more-room-clips.json@@)
 // A procedurally painted twilight lake. Redraw only on changes of light.
-function lakeScene(phase){
- const cv=$('vista'),w=cv.width=1920,h=cv.height=1080,c=cv.getContext('2d',{alpha:false})
- let seed=32101
- const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
- const night=phase==='night',day=phase==='day'
- const skyColors=night?['#0d1737','#243261','#675991','#c892ac']:day?['#1b5993','#498dc2','#abcde1','#ffebcd']:['#222552','#624e94','#ee93ad','#ffdfaa']
- function vertical(stops,y,Y){
-  let g=c.createLinearGradient(0,y,0,Y)
-  stops.forEach((v,i)=>g.addColorStop(i/(stops.length-1),v))
-  return g
- }
- function glow(x,y,r,col,core){
-  const g=c.createRadialGradient(x,y,0,x,y,r)
-  g.addColorStop(0,col);g.addColorStop(1,col.slice(0,7)+'00')
-  c.fillStyle=g;c.fillRect(x-r,y-r,r*2,r*2)
-  if(core){c.fillStyle='#fffbdc';c.beginPath();c.arc(x,y,core,0,Math.PI*2);c.fill()}
- }
- c.fillStyle=vertical(skyColors,0,764);c.fillRect(0,0,w,h)
- glow(865,640,770,night?'#8378de54':'#ffe2be99')
- for(let i=0;i<(night?1280:day?0:290);i++){
-  let x=rand()*w,y=rand()*680,r=rand()
-  c.globalAlpha=(1-y/760)*(.3+rand()*.7)
-  if(r>.95){
-   glow(x,y,10,'#cbe7ff99',1.4)
-   c.fillRect(x-.45,y-5,1,10);c.fillRect(x-4,y-.45,8,1)
-  }else{c.fillStyle='#fffaf1';c.fillRect(x,y,r*2,r*2)}
- }
- c.globalAlpha=1
- // Wisps of light, on the far side of the clouds
- const sx=936,sy=night?208:day?295:593
- glow(sx,sy,night?182:330,night?'#9fb5ff7d':'#fff2b5ba',night?47:54)
- if(night){
-  c.fillStyle='#334275';c.beginPath();c.arc(sx-16,sy-13,45,0,Math.PI*2);c.fill()
- }
- const noise=Float32Array.from({length:65536},rand)
- function n(x,y){
-  const i=Math.floor(x),j=Math.floor(y)
-  let a=x-i,b=y-j;a*=a*(3-2*a);b*=b*(3-2*b)
-  const f=(x,y)=>noise[(x&255)+((y&255)<<8)]
-  return (f(i,j)*(1-a)+f(i+1,j)*a)*(1-b)+(f(i,j+1)*(1-a)+f(i+1,j+1)*a)*b
- }
- const layer=document.createElement('canvas')
- const W=layer.width=1280,H=layer.height=510,d=layer.getContext('2d'),pix=d.createImageData(W,H)
- for(let j=0;j<H;j++)for(let i=0;i<W;i++){
-  let x=i/184,y=j/55+Math.sin(i/273)*.72,v=0
-  for(let a=.57;a>.012;a*=.54,x*=2.13,y*=2.02)v+=a*n(x,y)
-  let p=(i+j*W)*4, m=v-.81+.24*j/H+.055*Math.cos(x*.006),l=Math.max(0,1-4*m)
-  const k=night?.38:1
-  pix.data[p]=day?240:k*(169+86*l);pix.data[p+1]=day?249:k*(110+88*l)
-  pix.data[p+2]=day?255:night?160:163+32*l
-  pix.data[p+3]=Math.min(1,m*11)*Math.min(1,j/190)*(night?90:day?175:180)
- }
- d.putImageData(pix,0,0);c.drawImage(layer,0,0,w,765)
- const shore=787
- for(let z=0;z<4;z++){
-  let base=night?['#514c78','#383965','#282c52','#1a2246']:day?['#93b7c5','#7190b2','#50749a','#3d5c80']:['#c488a0','#926d92','#615583','#433e69']
-  c.fillStyle=vertical([base[z],base[z],night?'#363965':day?'#96c0cd':'#ab7596'],450,848)
-  c.beginPath();c.moveTo(0,shore)
-  for(let i=0;i<=w;i+=2){
-   let a=Math.abs(i-874)/1000
-   let y=738+z*28-144*a-107*n(i/304,11*z)-37*n(i/73,z)-17*n(i/21,8+z)-rand()*6
-   c.lineTo(i,y)
-  }
-  c.lineTo(w,shore);c.fill()
- }
- for(let i=0;i<560;i++){
-  let x=rand()*w,y=shore-3-41*n(x/127,0)*rand(),b=rand()*17+4
-  c.fillStyle=night?'#242649':day?'#60849d':'#51436c';c.fillRect(x,y-b,b,shore-y+b)
- }
- c.fillStyle=vertical(night?['#595989','#1c284c']:day?['#aad2e5','#345678']:['#ca8fac','#51437b'],shore,h)
- c.fillRect(0,shore,w,300)
- for(let i=0;i<1200;i++){
-  let x=rand()*w,y=shore+rand()*290
-  c.fillStyle=i%2?'#fff6df33':'#44346926';c.fillRect(x,y,rand()*51+2,rand()*2+.5)
- }
- for(let i=0;i<450;i++){
-  let x=rand()*w,y=shore-7-rand()*24
-  const bright=rand()>.94
-  c.globalAlpha=day?.45:rand()*.6+.4
-  glow(x,y,bright?25:5,'#ffad5b9c',bright?2.5:1.3)
-  if(bright){
-   c.fillStyle='#ffd99499'
-   for(let j=0;j<23;j++)c.fillRect(x+rand()*18-16,shore+rand()*105,rand()*17,1.7)
-  }
- }
- c.globalAlpha=1
- for(let j=0;j<210;j++){
-  let z=rand()
-  c.fillStyle=night?'#d4dafa75':'#fff4caaf'
-  c.fillRect(sx+(rand()-.5)*(85+z*275)-21,shore+z*270,rand()*54+4,1+2*z)
- }
- // Overlapping near banks and individual fir branches
- for(let z=0;z<2;z++){
-  c.fillStyle=z?'#121831':'#23294a'
-  for(let x=0;x<w;x+=4){
-   let bank=1150+75*z-380*Math.pow(Math.abs(x-938)/1000,1.8)+80*n(x/250,z)
-   c.fillRect(x,bank,5,450)
-   let f=rand()**2*(28+Math.abs(x-938)*.145)
-   c.fillRect(x,bank-f,2,f+3)
-   if(bank-f>1080)continue
-   for(let i=0;i<16;i++){
-    const y=bank-f+f*i*.053,r=f*(.03+.008*i)
-    c.beginPath();c.moveTo(x,y-f*.085);c.lineTo(x-r,y+rand()*r);c.lineTo(x,y);c.lineTo(x+r,y+rand()*r);c.fill()
-   }
-  }
- }
- const shade=c.createLinearGradient(0,0,1280,325)
- shade.addColorStop(0,'#0d1739a6');shade.addColorStop(.55,'#201d454a');shade.addColorStop(.92,'#211f4100')
- c.fillStyle=shade;c.fillRect(0,0,w,h)
+const landscapes={day:'@@day.webp@@',sunset:'@@sunset.webp@@',night:'@@night.webp@@'}
+function windowScene(phase){
+ bodyRoom.dataset.light=phase
+ $('vista').src='data:image/webp;base64,'+landscapes[phase]
 }
 
 const bodyRoom=document.body
@@ -608,8 +504,8 @@ async function keepRoom(){
 }
 function roomTime(){
  const d=new Date(),hr=d.getHours(),now=stamp(d)
- const phase=$('light').value==='auto'?(hr>=7&&hr<16?'day':hr>=19||hr<5?'night':'sunset'):$('light').value
- if(scene!==phase){lakeScene(phase);scene=phase}
+ const phase=$('light').value==='auto'?(hr>=6&&hr<16?'day':hr>=19||hr<5?'night':'sunset'):$('light').value
+ if(scene!==phase){windowScene(phase);scene=phase}
  const resting=inQuiet()
  bodyRoom.classList.toggle('rest',resting)
  if(!resting&&inputDevices.cam.approach)stopApproach(inputDevices.cam)
