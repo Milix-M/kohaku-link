@@ -1,0 +1,61 @@
+/* The clock and a single voice prompt are the default. */
+#voiceHome{display:none}
+body.room.ready.hubHome:not(.toolsOpen) :is(#resident,#dock){display:none!important}
+body.room.ready.hubHome:not(.toolsOpen) #voiceHome{display:flex;flex-direction:column;align-items:flex-start;gap:10px;position:relative;pointer-events:auto;z-index:6;max-width:100%}
+body.room.ready.hubHome:not(.toolsOpen) #homeColumn{
+ left:7%;width:43%;top:6%;bottom:6%;justify-content:center;align-items:flex-start;gap:clamp(18px,5vh,42px)
+}
+body.room.ready.hubHome:not(.toolsOpen) #dial{display:block;max-width:100%;width:auto;text-align:left;text-shadow:0 3px 18px #10113988}
+body.room.ready.hubHome:not(.toolsOpen) #roomClock{font:400 min(14vw,23vh)/1.14 Arial,sans-serif;letter-spacing:-.06em;font-variant-numeric:tabular-nums}
+body.room.ready.hubHome:not(.toolsOpen) #calendarDay{display:flex;justify-content:flex-start;font-size:clamp(14px,min(2.3vw,4vh),32px)}
+body.room.ready.hubHome:not(.toolsOpen) #conditions:not([hidden]){display:flex;font-size:clamp(13px,min(1.9vw,3.4vh),27px)}
+body.room.ready.hubHome:not(.toolsOpen) #upcoming:not([hidden]){display:block}
+body.room.ready.hubHome:not(.toolsOpen) #subtitle{left:auto;right:4%;bottom:7%;top:auto;max-width:49vw;transform:none;translate:none}
+body.room.ready.hubHome.toolsOpen #dock{opacity:1;pointer-events:auto;transform:translateX(-50%)}
+#voiceLine{display:flex;align-items:center;max-width:100%;gap:8px}
+#voiceHome button{margin:0;border:1px solid #ffffff47;border-radius:32px;background:#1b1b3eb8;color:#fff;min-height:42px;text-decoration:none;font:500 clamp(13px,1.48vw,18px)/1.5 "Yu Gothic UI","Meiryo",sans-serif;cursor:pointer}
+#voiceHome button:hover,#voiceHome button:focus-visible{background:#2e3053}
+#voiceHome #moreTools{font:18px Arial;min-width:42px;padding:0;letter-spacing:1px}
+#voiceHome #voiceAction{display:flex;align-items:center;gap:11px;padding:9px 18px;text-align:left;overflow-wrap:anywhere}
+#voiceHome #voiceNext{font-size:13px;min-height:30px;padding:4px 14px;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#voiceHome .pulseBars{display:flex;gap:3px;align-items:center;height:20px;flex:none}
+.pulseBars i{height:6px;width:3px;background:#ffdfad;border-radius:5px}
+.pulseBars i:nth-child(even){height:14px;animation-delay:-.4s}
+.pulseBars i:nth-child(3){height:20px;animation-delay:-.2s}
+#voiceHome.hearing i{background:#91f6d9}
+#voiceHome.working i{background:#ffd0ea}
+@media(prefers-reduced-motion:no-preference){
+ #voiceHome:is(.hearing,.working) i{animation-name:voiceWave;animation-duration:.55s;animation-iteration-count:infinite;animation-direction:alternate}
+ @keyframes voiceWave{to{transform:scaleY(.36)}}
+}
+#resident #lessTools{font:23px Arial;border-radius:24px;width:34px;height:34px;padding:0}
+#resident #hubSettings{margin-left:auto}
+#hubBook.voiceSetup{width:min(380px,94vw);padding:16px 19px}
+#hubBook.voiceSetup #bookTabs,#hubBook.voiceSetup [hidden],#hubBook #checkReport:empty{display:none!important}
+#hubBook.voiceSetup p{line-height:1.45;margin:5px 0 9px;font-size:12px}
+#hubBook.voiceSetup label{font-size:14px;padding:5px 0}
+#hubBook.voiceSetup .bookActions{margin:9px 0}
+#hubBook #hubTrain{background:#604a7b;color:white}
+#hubBook #apiRow{display:flex;gap:6px;align-items:center}
+#hubBook #assistantKey{min-width:0;width:auto;flex:1;height:37px;border-radius:11px;border:1px solid #ddd2e9;background:white;color:#352847;font-size:15px;padding:6px 9px}
+#hubBook :is(#saveAssistantKey,#testAssistant){background:#ece7f5;border-radius:12px;padding:8px 13px;color:#493459;font-size:13px}
+#hubBook #testAssistant{width:100%}
+#hubBook #checkReport{color:#473065;font-weight:bold;overflow-wrap:anywhere}
+#voiceDetails summary{font-weight:600;font-size:13px;cursor:pointer;padding:7px 0}
+body.room #hands.voiceLesson{width:min(370px,94vw);padding:16px}
+body.room #hands.voiceLesson>:not(.practice,#voiceIssue,#talkTitle,#handsX){display:none!important}
+body.room #hands.voiceLesson h2{font-size:17px;margin:6px 0 14px}
+body.room #hands.voiceLesson .practice{margin:0}
+@media(orientation:portrait){
+ body.room.ready.hubHome:not(.toolsOpen) #homeColumn{width:90%;left:5%;top:5%;bottom:5%;justify-content:space-between;align-items:center}
+ body.room.ready.hubHome:not(.toolsOpen) #cat{left:50%;height:min(78dvh,132vw);top:auto;bottom:-2vh;mask-image:none}
+ body.room.ready.hubHome:not(.toolsOpen) #dial{text-align:center}
+ body.room.ready.hubHome:not(.toolsOpen) #roomClock{font-size:min(20vw,10vh)}
+ body.room.ready.hubHome:not(.toolsOpen) :is(#conditions:not([hidden]),#calendarDay){justify-content:center;font-size:clamp(13px,2.1vh,19px)}
+ body.room.ready.hubHome:not(.toolsOpen) #subtitle{right:5%;bottom:21%;max-width:90%;max-height:23vh}
+ body.room.ready.hubHome:not(.toolsOpen) #voiceHome{align-items:center}
+}
+@media(orientation:landscape) and (max-height:420px){
+ body.room.ready.hubHome:not(.toolsOpen) #homeColumn{left:5%;width:46%}
+ #voiceHome #voiceAction{padding:6px 11px;font-size:12px;gap:7px}
+}

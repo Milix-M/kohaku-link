@@ -127,7 +127,13 @@ function segment(audio){
   if(clips.length&&Math.min(...clips.map(c=>dist(t,c)))>1.02){hint('前の声と少し違いました。同じ速さでもう一度お願いします。');return}
   clips.push(t)
   if(clips.length===3){
-   model=clips;persist();endLesson();hint('登録できました！ 下でテストか自由会話を選んでください。');return
+   model=clips;persist();endLesson()
+   if(panelTalk.classList.contains('voiceLesson')){
+    $('hubWake').checked=true;$('hubWake').onchange()
+    panelTalk.close()
+    roomLine('登録できたよ。「ねぇ、こはく」と呼んでね。',4000)
+   }else hint('登録できました！ 下でテストか自由会話を選んでください。')
+   return
   }
   setPhase('enroll')
   hint(clips.length+'回目 OK！　もう一度「ねえ、こはく」と言ってください。')
@@ -830,6 +836,7 @@ let keyState='empty',keyBusy=false
 const useStored=()=>keyState==='saved'
 function showKeyState(state){
  keyState=state
+ window.refreshVoiceSetup?.()
  for(const p of ['home','panel']){
   $(p+'KeyTools').hidden=state!=='empty'
   $(p+'Stored').hidden=state==='empty'

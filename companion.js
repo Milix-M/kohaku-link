@@ -65,7 +65,7 @@
   }finally{
    if(job===work){
     stopTurn(true)
-    if(!preview)note('「話しかける」から返事ができます',12000)
+    if(!preview)note(wakeOK()&&cloudOK()?'「ねぇ、こはく」で返事してね':'話しかける',10000)
    }
   }
  }

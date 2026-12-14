@@ -14,6 +14,7 @@ KOH_TEST_AVX2=1 ./kohaku-server --offline --check --threads 4 --model /path/to/v
 
 ## 共通実装
 
+- 常駐画面は hub.html、hub.js、voice-home.js、voice-home.css を使用する。呼びかけ練習は内蔵音声だけで動作し、外部へ送らない。接続テストは明示操作でのみ実行する。/transcribe には内蔵音声、/ask には固定文を渡し、会話履歴、手帳、カメラやマイクの入力は使わない。
 - 通話・発話分割・音声の再生・字幕は talk.js、設定画面は talk.html と talk.css、音声入力は mic.js と wake.js。字幕の初期値は ready。発話を中断したら字幕と再生待ちの列も破棄する。
 - build.py と addon.py が画面を組み立て、host.py が Windows 専用の共有画面を追加する直前に android/base.html を生成する。生成した HTML や talk.gz は直接編集しない。
 - Android 専用の描画負荷低減と UI の差分は android/mobile.py、mobile.js、mobile.css と android/src。縦横の切替時は WebView と通話を維持する。署名用の release.jks と .sign は配布物に入れず、更新時も同じものを使う。

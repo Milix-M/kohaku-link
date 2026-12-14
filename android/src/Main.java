@@ -140,8 +140,8 @@ public class Main extends Activity {
  }
  @Override public void onBackPressed(){if(client!=null)leaveRoom();else finish();}
  @Override protected void onPause(){
-  foreground=false;view.evaluateJavascript("window.shutAll?.();window.stopScan?.()",null);view.onPause();super.onPause();
+  foreground=false;view.evaluateJavascript("if(window.pauseAssistant)window.pauseAssistant();else window.shutAll?.();window.stopScan?.()",null);view.onPause();super.onPause();
  }
- @Override protected void onResume(){super.onResume();foreground=true;view.onResume();}
+ @Override protected void onResume(){super.onResume();foreground=true;view.onResume();view.evaluateJavascript("window.resumeAssistant?.()",null);}
  @Override protected void onDestroy(){client=null;view.destroy();super.onDestroy();}
 }

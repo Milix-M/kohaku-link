@@ -16,8 +16,8 @@ def splice(a,b,new=''):
  i=s.index(a);j=s.index(b,i+len(a));s=s[:i]+new+s[j:]
 for name in ['avatar.js', 'talk.html', 'bar.html', 'web/pixi.min.js', 'web/live2dcubismcore.min.js', 'web/cubism4.min.js', 'web/credits.json', 'web/voice-clips.json', 'web/model.json', 'web/room-clips.json', 'web/more-room-clips.json']:
  put("@@"+name+"@@",P(name).read_text())
-put('</style>',P('talk.css').read_text()+P('hub.css').read_text()+P('companion.css').read_text()+'</style>')
-put('</script><!-- Go runtime','\n;(()=>{\nconst instant='+json.dumps(instant)+';\nconst voiceWorklet='+json.dumps(P('mic.js').read_text())+';\n'+P('wake.js').read_text()+'\n'+P('progress.js').read_text()+'\n'+P('avatar-call.js').read_text()+'\n'+P('talk.js').read_text()+'\n'+P('hub-core.js').read_text()+'\n'+P('companion-core.js').read_text()+'\n'+P('hub.js').read_text().replace('// COMPANION',P('companion.js').read_text())+'\n})();\n</script><!-- Go runtime')
+put('</style>',P('talk.css').read_text()+P('hub.css').read_text()+P('companion.css').read_text()+P('voice-home.css').read_text()+'</style>')
+put('</script><!-- Go runtime','\n;(()=>{\nconst instant='+json.dumps(instant)+';\nconst voiceWorklet='+json.dumps(P('mic.js').read_text())+';\n'+P('wake.js').read_text()+'\n'+P('progress.js').read_text()+'\n'+P('avatar-call.js').read_text()+'\n'+P('talk.js').read_text()+'\n'+P('hub-core.js').read_text()+'\n'+P('companion-core.js').read_text()+'\n'+P('hub.js').read_text().replace('// COMPANION',P('companion.js').read_text()).replace('// VOICE_HOME',P('voice-home.js').read_text())+'\n})();\n</script><!-- Go runtime')
 exec(P("addon.py").read_text())
 exec(P('host.py').read_text())
 put('    if(stable>=2){','    if(stable>=2){\n     window.hubMotion?.(pointer.x)')

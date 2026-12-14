@@ -8,7 +8,7 @@
  const enabled=()=>roomMode&&phase==='off'&&body.classList.contains('hubHome')
  const visible=()=>enabled()&&!document.hidden&&!document.querySelector('dialog[open]')
  const cloudOK=()=>$('hubCloud').checked&&useStored()
- const wakeOK=()=>cloudOK()&&$('hubWake').checked&&model.length===3
+ const wakeOK=()=>$('hubWake').checked&&model.length===3
  const settings=['hubCloud','hubWake','hubFollow','hubSpeak','hubReturn']
  function note(t,ms=5000){lastTip=t;tipUntil=Date.now()+ms;paint()}
  function label(id,t){const e=$(id);if(e.textContent!==t)e.textContent=t}
@@ -27,10 +27,20 @@
   btn.classList.toggle('active',active)
   const name=job?'停止する':listen?'聞いています ・ 取消':'話しかける'
   if(btn.querySelector('span').textContent!==name)btn.querySelector('span').textContent=name
-  const state=job?.state||(listen?'話し終わると一発話を送信します':tipUntil>now?lastTip:
-    node&&wakeOK()?(context?.state==='running'?'「ねえ、こはく」と呼んでね ・ 端末内で待機':'画面をタッチして呼びかけ待ちを開始'):
-    !cloudOK()?'常駐中 ・ 音声と AI は常駐設定から':'常駐中 ・ タップしてお話ししよう')
-  label('hubInfo',state)
+  const waking=wakeOK()&&node&&stream===readyStream
+  const waiting=waking&&context?.state==='running'
+  const hint=job?.state||(listen?'聞いているよ':tipUntil>now?lastTip:
+    waking&&!waiting?'待機を開始する':
+    waiting?(cloudOK()?'「ねぇ、こはく」と呼んでね':'呼びかけテスト ・「ねぇ、こはく」'):
+    wakeOK()&&!readyStream&&!opening?'会話用マイクをオンにする':
+    wakeOK()?'呼びかけを準備中':cloudOK()?'話しかける':'声で呼ぶ設定')
+  label('hubInfo',hint)
+  label('voiceHint',hint)
+  $('voiceHome').classList.toggle('hearing',!!listen)
+  $('voiceHome').classList.toggle('working',!!job)
+  $('voiceAction').setAttribute('aria-label',hint)
+  $('voiceNext').hidden=!pendingReport&&!a
+  if(pendingReport||a)label('voiceNext',pendingReport?'調べものが終わったよ　›':next)
  }
  function detach(){
   sequence++;listen=null
@@ -68,7 +78,7 @@
   paint()
  }
  async function attach(tap,follow=false){
-  if(!visible()||job||!cloudOK()||(!tap&&!wakeOK()))return
+  if(!visible()||job||(tap?!cloudOK():!wakeOK()))return
   if(tap)unlock()
   if(openingWake)return
   if(node&&stream===readyStream&&context.state==='running'){if(tap)capture(follow);return}
@@ -93,10 +103,21 @@
     const t=keyword.extract(audio)
     if(!t.length)return
     const scores=model.map(x=>dist(x,t)).sort((a,b)=>a-b)
-    if(.58*scores[0]+.42*scores[1]<.74+Number($('accuracy').value))capture()
+    if(.58*scores[0]+.42*scores[1]>=.74+Number($('accuracy').value))return
+    showTools(false)
+    if(cloudOK()){capture();return}
+    // The local test uses a bundled phrase. Do not capture a follow-up.
+    ignoreUntil=performance.now()+2300
+    roomLine('はーい！ 呼んだ？',3200)
+    livePose.play({gesture:'nod',expression:'smile'},.8)
+    if(sound&&$('hubSpeak').checked&&!inQuiet()){
+     stop()
+     voices.wake=instant['はーい'][isIro()?$('timbre').value:'IroA']||instant['はーい'].IroA
+     playSegments('はーい！','wake',playback,true).catch(()=>stop())
+    }
    })
    node.port.onmessage=e=>{
-    if(seq!==sequence||!visible()||job||speaking||preparing||performance.now()<ignoreUntil||!cloudOK()||stream!==readyStream){wake.reset();listen?.detector.reset();return}
+    if(seq!==sequence||!visible()||job||speaking||preparing||performance.now()<ignoreUntil||(listen?!cloudOK():!wakeOK())||stream!==readyStream){wake.reset();listen?.detector.reset();return}
     if(listen)listen.detector.feed(e.data.samples)
     else if(wakeOK())wake.feed(e.data.samples)
    }
@@ -187,7 +208,10 @@
    if(!picture&&/^(?:今日は静かにして|今日は話しかけないで)[。！]*$/.test(line)){
     journal.db.rest=journal.future(Date.now(),1,8);journal.save();roomLine('うん、今日は静かにしているね。');return
    }
-   if(!picture&&/^(?:明日また聞いて|この話はおしまい)[。！]*$/.test(line)&&activeTopic){finishTopic(line.startsWith('明日'));return}
+   if(!picture&&/^(?:明日また聞いて|また明日|この話はおしまい)[。！]*$/.test(line)&&activeTopic){finishTopic(line.includes('明日'));return}
+   if(!picture&&/^(?:メニューを?開いて|設定を?開いて|手帳を?開いて)[。！]*$/.test(line)){
+    work.openMenu=line;return
+   }
    hideTopic()
    let text=picture?null:store.local(line,{weather:sky,plans:data?.plan||[]})
    if(text===null){
@@ -221,6 +245,11 @@
     window.voiceCall=window.voiceBusy=window.speakingNow=false;window.voiceJaw=0
     ignoreUntil=performance.now()+550
     if(work.warning)note(work.warning,9500)
+    if(work.openMenu){
+     if(work.openMenu.startsWith('設定'))openBook('settings')
+     else if(work.openMenu.startsWith('手帳'))openDiary()
+     else showTools(true)
+    }
     if(work.openPhoto)photo('')
     if(work.openResearch){$('researchTopic').value=work.openResearch;openDiary('work')}
     if(again&&visible()&&readyStream&&cloudOK()){
@@ -273,12 +302,9 @@
   meterTimer=setInterval(()=>{$('hubLevel').value=Math.min(1,rmsOf(analyser,buf)*15)},90)
  }
  function hideCheck(){closeCheck();$('hubHardware').open=false}
- $('hubBook').addEventListener('close',hideCheck)
+ $('hubBook').addEventListener('close',()=>{hideCheck();clearSetup()})
  document.addEventListener('visibilitychange',()=>{if(document.hidden)hideCheck()})
- function updateSettings(){
-  label('hubKey',useStored()?'AI 接続の準備完了':typeof Kohaku==='undefined'?'「声・API 設定」でキーを保存してください':'サーバーで通話を許可してください')
-  label('wakeState',model.length===3?'「ねえ、こはく」を登録済み':'声で呼ぶには「ねえ、こはく」を3回登録してください。')
- }
+ // VOICE_HOME
  function showRows(){
   const list=$('bookList');list.replaceChildren()
   const row=(text,action,fn)=>{
@@ -309,7 +335,10 @@
   $('hubOptions').hidden=!opt;$('bookPage').hidden=opt
   label('bookStatus','')
   for(const b of $('bookTabs').children)b.setAttribute('aria-pressed',String(b.dataset.page===name))
+  $('hubBook').classList.toggle('voiceSetup',opt)
+  label('bookTitle',opt?'声で呼ぶ設定':'こはくのノート')
   if(opt){updateSettings();return}
+  clearSetup()
   $('bookItem').value=''
   $('bookItem').placeholder=({alerts:'予定の内容',facts:'覚えてほしいこと',shopping:'買うもの',todos:'やること'})[name]
   $('bookWhen').hidden=$('timerPresets').hidden=!timed
@@ -339,16 +368,18 @@
   const el=$(id)
   el.checked=prefs[id]==='yes'||(prefs[id]===undefined&&['hubFollow','hubSpeak'].includes(id))
   el.onchange=()=>{
-   if(id==='hubCloud'&&!el.checked)stopTurn()
+   if(id==='hubCloud'&&!el.checked){stopTurn();cancelProbe()}
+   if(id==='hubWake'&&el.checked&&model.length===3&&!readyStream)prepareMic()
    try{prefs[id]=el.checked?'yes':'no'}catch{label('bookStatus','設定はこの画面を閉じるまで有効です。')}
    updateSettings()
   }
  }
  function switchMode(hub){
+  if(!hub)restoreWake=!!readyStream
   stopTurn();endDemo()
   body.classList.toggle('hubHome',hub)
   $('callHome').scrollTop=0
-  if(hub)paint()
+  if(hub){showTools(false);if(wakeOK()&&restoreWake)prepareMic();paint()}
  }
  $('hubTalk').onclick=()=>switchMode(false)
  $('backHome').onclick=()=>switchMode(true)
@@ -356,10 +387,15 @@
  $('hubTrain').onclick=()=>{
   $('hubBook').close();$('talkToggle').click();chooseMode('practice')
   $('keepPattern').checked=true
-  $('hubWake').checked=true;$('hubWake').onchange()
-  $('enroll').focus()
+  panelTalk.classList.add('voiceLesson')
+  $('talkTitle').textContent='「ねぇ、こはく」を3回'
+  $('enroll').click()
  }
- panelTalk.addEventListener('close',()=>{if(enabled()){if(wakeOK()&&$('keepPattern').checked)prepareMic();paint()}})
+ panelTalk.addEventListener('close',()=>{
+  panelTalk.classList.remove('voiceLesson')
+  $('talkTitle').textContent='リアルタイム通話'
+  if(enabled()){if(wakeOK())prepareMic();paint()}
+ })
  $('hubMic').onclick=()=>{
   if(job||listen){stopTurn();note('待機に戻りました');return}
   if(!cloudOK()){openBook('settings');return}
@@ -418,8 +454,9 @@
  function tickHub(){
   alarms()
   if(!enabled()){if(node)detach();return}
+  if(body.classList.contains('toolsOpen')&&visible()&&!job&&!listen&&!$('hubText').value&&Date.now()-lastTouch>30000)showTools(false)
   dailyTick()
-  if(!visible()||job||!cloudOK()||stream&&stream!==readyStream){
+  if(!visible()||job||(listen?!cloudOK():!wakeOK())||stream&&stream!==readyStream){
    if(node)detach()
   }else if(listen){
    if(Date.now()>listen.until&&!listen.detector.active){detach();note('待機に戻りました',2400)}

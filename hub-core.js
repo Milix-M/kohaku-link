@@ -44,7 +44,7 @@ function hubStore(storage){
   return days[day]+'は'+entries.slice(0,4).map(x=>when(x.at).split(' ').pop()+'に'+x.label).join('、')+'。'+(entries.length>4?'ほか'+(entries.length-4)+'件だよ。':'')
  }
  function local(raw,{now=Date.now(),plans=[],weather=''}={}){
-  const q=raw.normalize('NFKC').trim().replace(/^(?:ねえ[、, ]*)?こはく[、, ]*/,'').replace(/[。?!、\s]+$/,'')
+  const q=raw.normalize('NFKC').trim().replace(/^(?:ね[えぇー][、, ]*)?こはく[、, ]*/,'').replace(/[。?!、\s]+$/,'')
   const t=q.replace(/[、,\s]/g,'').replace(/タイマー?を?セットして$/,'タイマー')
   const today=new Date(now)
   let m
