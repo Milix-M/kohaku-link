@@ -17,7 +17,6 @@ change("if(context.sampleRate!==48000)return false","if(context.sampleRate!==480
 change("$('noiseLevel').onchange=()=>{try{prefs.noiseLevel=$('noiseLevel').value}catch{};applyNoise()}","$('noiseLevel').onchange=()=>{try{prefs.noiseLevel=$('noiseLevel').value}catch{};applyNoise()}")
 change('PC内','端末内')
 change('Irodori・端末内で合成','Irodori・PCで合成')
-change('この PC に保存して次回','この端末に保存して次回')
 change('PC版の Chrome または Edge で開いてください。','Android のシステム WebView を更新してください。')
 change('キーはこのPCのWindowsユーザーごとに保存できます。','API キーは接続中の PC に保存されます。')
 change('API キーを保存済み','PC のキーで通話できます')

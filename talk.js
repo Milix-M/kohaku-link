@@ -1,10 +1,18 @@
 let mode='direct',silence=60000
-let phase='off',micStream,micModule,micNode,micSource,generation=0,micTicket=0,model=[],clips=[],detector=null
-let lease='',heartbeat=0,live=true,call=null,epoch=0,delayUntil=0,trial=0,learnTimer=0
+let phase='off',micStream,micModule,micNode,micSource,generation=0,micTicket=0,detector=null
+let lease='',heartbeat=0,live=true,call=null,epoch=0,delayUntil=0,trial=0
 const warn=msg=>{ $('voiceIssue').textContent=msg;if(!panelTalk.open)homeNote(msg) }
-const hint=msg=>$('trainInfo').textContent=msg
 const panelTalk=$('hands')
-const dist=keyword.distance
+const wakeDetected=audio=>keyword.matches(audio,$('accuracy').value)
+function setSensitivity(value){
+ if(!['normal','careful','sensitive'].includes(value))value='normal'
+ $('accuracy').value=$('hubAccuracy').value=value
+}
+setSensitivity(prefs.wakeSensitivity)
+for(const id of ['accuracy','hubAccuracy'])$(id).onchange=()=>{
+ setSensitivity($(id).value)
+ try{prefs.wakeSensitivity=$(id).value}catch{}
+}
 const liveTalk=()=>phase==='live'||phase==='joining'
 const armed=()=>phase==='waiting'||liveTalk()||phase==='test'
 function setPhase(p,txt){
@@ -13,7 +21,7 @@ function setPhase(p,txt){
  document.body.classList.toggle('ready',phase==='off')
  $('callHome').hidden=phase!=='off'
  window.voiceArmed=phase!=='off'
- window.voiceBusy=['enroll','preparing','joining','live','test'].includes(p)
+ window.voiceBusy=['preparing','joining','live','test'].includes(p)
  window.voiceCall=p==='live'
  $('voiceBar').hidden=!armed()&&phase!=='preparing'
  $('voiceBar').classList.toggle('onair',p==='live')
@@ -27,37 +35,18 @@ function setPhase(p,txt){
  $('micToggle').textContent='ミュート';$('micToggle').setAttribute('aria-pressed','false')
  $('hangVoice').hidden=!liveTalk()||mode!=='wake'
  $('talkToggle').querySelector('span').textContent='通話設定'
- $('arm').disabled=p!=='off'||(mode!=='direct'&&model.length!==3)
+ $('arm').disabled=p!=='off'
  for(const b of $('modeTabs').children)b.disabled=p!=='off'
- $('enroll').disabled=!['enroll','off'].includes(p)
- $('eraseWake').disabled=p!=='off'
  $('offVoice').textContent=p==='waiting'?'停止':'終了'
  if(!liveTalk())meter(0)
- $('enroll').textContent=p==='enroll'?'登録を中止':model.length===3?'登録し直す':'声を登録する'
- $('eraseWake').hidden=!model.length||p==='enroll'
- $('matchStatus').textContent=p==='enroll'?'登録中　'+(clips.length+1)+' / 3':model.length?'呼びかけを登録済み':'呼びかけを登録'
- Array.from($('stepsVoice').children).forEach((el,i)=>el.classList.toggle('ok',i<(p==='enroll'?clips.length:model.length)))
  showIro();deviceStatus()
 }
-function persist(){
- try{
-  if($('keepPattern').checked&&model.length===3)prefs.wakeVoice=JSON.stringify(model)
-  else delete prefs.wakeVoice
- }catch{warn('保存できません。この画面を閉じるまで有効です。')}
-}
-try{
- const saved=JSON.parse(prefs.wakeVoice||'[]')
- if(Array.isArray(saved)&&saved.length===3&&saved.every(t=>t.length>=18&&t.length<=150&&t.every(v=>v.length===14&&v.every(Number.isFinite)))){
-  model=saved;$('keepPattern').checked=true
- }
-}catch{}
-$('keepPattern').onchange=persist
 function chooseMode(m){
  mode=m;live=m!=='practice'
  for(const child of $('modeTabs').children)child.setAttribute('aria-pressed',String(child.id===m+'Mode'))
  panelTalk.querySelector('.practice').hidden=m==='direct'
  $('realBox').hidden=!live
- $('modeHint').textContent=m==='direct'?'声の登録は不要です。返事の途中でも話しかけられます。':m==='wake'?'「ねえ、こはく」と呼んで会話を始めます。待機中の呼びかけ判定はPC内で行います。':'API キー不要。登録した呼びかけに、収録済みの合成音声で返事をします。'
+ $('modeHint').textContent=m==='direct'?'声の登録は不要です。返事の途中でも話しかけられます。':m==='wake'?'「ねえ、こはく」と呼んで会話を始めます。待機中の呼びかけ判定はPC内で行います。':'API キー不要。「ねぇ、こはく」と呼ぶと、内蔵音声で返事をします。'
  $('noticeLive').textContent=(m==='direct'?'開始後':'呼びかけ検出後または手動開始後')+'の音声は、周囲の音を含めて OpenAI に送信されます。接続準備中の音も最大8秒分送ります。API の従量課金と音声送信を確認しました。'
  $('arm').textContent=m==='direct'?'通話を開始':live?'呼びかけを待つ':'テストを開始'
  $('footTalk').textContent=live?'最長30分。キーはこのPCのWindowsユーザーごとに保存できます。':'呼びかけの音声を外部に送りません。'
@@ -69,17 +58,12 @@ for(const m of ['direct','wake','practice'])$(m+'Mode').onclick=()=>chooseMode(m
 const pace=()=>panelTalk.querySelector('[name=pace]:checked').value
 const paceHints={fast:'短い間で返事を始めます。気軽なおしゃべり向けです。',natural:'話の内容から、まだ続きがありそうかを判断して待ちます。',relaxed:'言葉を選びながら、少し間を置いて話すときに。'}
 for(const r of panelTalk.querySelectorAll('[name=pace]'))r.onchange=()=>{$('paceHelp').textContent=paceHints[pace()]}
-function teachHint(){
- hint(model.length?'登録した言い方で呼んでください。聞き取りにくい場合は、普段話す位置で再登録できます。':'「声を登録する」を押し、「ねえ、こはく」と3回。1回ずつ、表示が変わるまで待ってください。')
-}
 function releaseMic(){
  micTicket++
- clearTimeout(learnTimer)
  detector=null
  if(micNode){micNode.port.onmessage=null;micNode.port.close();micNode.disconnect();micNode=null}
  micSource?.disconnect();micSource=null
  micStream?.getTracks().forEach(t=>t.stop());micStream=null
- $('vu').firstElementChild.style.transform='scaleX(0)'
 }
 function monitor(on){
  generation++
@@ -112,56 +96,17 @@ async function openMic(){
    detector.reset();wasBlocked=true;return
   }
   if(wasBlocked){delayUntil=performance.now()+280;wasBlocked=false;return}
-  const rms=detector.feed(e.data.samples)
-  if(phase==='enroll')$('vu').firstElementChild.style.transform='scaleX('+Math.min(1,rms*12)+')'
+  detector.feed(e.data.samples)
  }
  return true
 }
-function endLesson(){
- releaseMic();clips=[];setPhase('off');teachHint()
-}
 function segment(audio){
- const t=keyword.extract(audio)
- if(phase==='enroll'){
-  if(t.length<22||t.length>148){hint('声が短いか、遠いようです。「ねえ、こはく」ともう一度お願いします。');return}
-  if(clips.length&&Math.min(...clips.map(c=>dist(t,c)))>1.02){hint('前の声と少し違いました。同じ速さでもう一度お願いします。');return}
-  clips.push(t)
-  if(clips.length===3){
-   model=clips;persist();endLesson()
-   if(panelTalk.classList.contains('voiceLesson')){
-    $('hubWake').checked=true;$('hubWake').onchange()
-    panelTalk.close()
-    roomLine('登録できたよ。「ねぇ、こはく」と呼んでね。',4000)
-   }else hint('登録できました！ 下でテストか自由会話を選んでください。')
-   return
-  }
-  setPhase('enroll')
-  hint(clips.length+'回目 OK！　もう一度「ねえ、こはく」と言ってください。')
-  return
- }
- if(phase!=='waiting'||!t.length||model.length!==3)return
- const scores=model.map(c=>dist(c,t)).sort((x,y)=>x-y)
- const score=.58*scores[0]+.42*scores[1]
- if(score<.74+Number($('accuracy').value))beginCall()
+ if(phase==='waiting'&&wakeDetected(audio))beginCall()
 }
-$('enroll').onclick=async()=>{
- if(phase==='enroll'){endLesson();return}
- if(phase!=='off')return
- stop();shut('clap');warn('');clips=[]
- setPhase('enroll');hint('マイクを準備しています。許可をお願いします。')
- delayUntil=0
- try{
-  if(!await openMic())return
-  hint('どうぞ！　いつもの声で「ねえ、こはく」と言ってください。')
-  monitor(true)
-  learnTimer=setTimeout(()=>{if(phase==='enroll'){endLesson();warn('登録を休止しました。静かな場所で再度お試しください。')}},90000)
- }catch{fail('マイクを使えません。ブラウザと Windows の許可を確認してください。')}
-}
-$('eraseWake').onclick=()=>{model=[];persist();setPhase('off');teachHint();warn('')}
 $('talkToggle').onclick=()=>{
  if(armed()){kill('呼びかけ待ちを停止しました。');return}
  if(listening||busy)return
- chooseMode('direct');teachHint()
+ chooseMode('direct')
  $('access').value=$('quickKey').value
  $('quickKey').value='';$('quickAccept').checked=false
  panelTalk.showModal()
@@ -170,7 +115,7 @@ $('handsX').onclick=()=>panelTalk.close()
 panelTalk.addEventListener('close',()=>{
  if(phase==='off'&&mode==='direct')$('quickKey').value=$('access').value
  $('access').value='';$('acceptTalk').checked=false
- if(phase==='enroll'||phase==='preparing')kill()
+ if(phase==='preparing')kill()
 })
 async function apiPost(path,body,signal){
  const res=await fetch('/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal,keepalive:path==='forget',redirect:'error',cache:'no-store'})
@@ -185,7 +130,7 @@ function kill(msg){
  endDemo()
  epoch++;trial++;clearInterval(heartbeat);forget(lease);lease=''
  const running=window.voiceBusy
- stopReady();releaseMic();disposeCall();clips=[]
+ stopReady();releaseMic();disposeCall()
  $('quickKey').value='';$('quickAccept').checked=false
  clearTimeout(captionTimer);$('subtitle').hidden=true
  homeNote(msg)
@@ -197,12 +142,12 @@ function kill(msg){
 window.killTalk=kill
 function fail(msg){
  kill()
- if(panelTalk.open){warn(msg);teachHint()}
+ if(panelTalk.open){warn(msg)}
  else homeNote(msg)
 }
 $('offVoice').onclick=()=>kill(mode==='direct'?'通話を終了しました。':'呼びかけ待ちを停止しました。')
 $('arm').onclick=async()=>{
- if((mode!=='direct'&&model.length!==3)||phase!=='off')return
+ if(phase!=='off')return
  if(live&&isIro()&&iroState!=='ready'){showIro();return}
  const now=++epoch
  const key=$('access').value.trim()
@@ -492,7 +437,7 @@ function updateCall(c){
 document.addEventListener('visibilitychange',()=>{
  if(!document.hidden)return
  if(liveTalk())waitAgain('画面が隠れたので、通話を終了しました。')
- else if(phase==='enroll'||phase==='preparing')kill()
+ else if(phase==='preparing')kill()
  if(phase==='waiting')monitor(false)
 })
 document.addEventListener('visibilitychange',()=>{
@@ -588,7 +533,7 @@ function showIro(){
  $('speedLine').hidden=!local||iroState!=='ready'
  $('speedInfo').textContent=iroMessage
  $('quickStart').disabled=local&&iroState!=='ready'
- $('arm').disabled=phase!=='off'||(mode!=='direct'&&model.length!==3)||(live&&local&&iroState!=='ready')
+ $('arm').disabled=phase!=='off'||(live&&local&&iroState!=='ready')
 }
 async function iroCheck(install=false){
  iroState='busy';iroMessage=install?'取得準備中':'音声を確認中';showIro()

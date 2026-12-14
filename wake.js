@@ -1,5 +1,5 @@
 // 16 kHz mono. Compute a compact sequence of cepstral features after a short utterance.
-// Compare the enrollment clips with a slope-limited dynamic time warp.
+// A fixed, speaker-independent convolutional classifier detects ねぇ、こはく.
 const keyword=(()=>{
  const N=512,B=26,D=13
  const ar=(n,f)=>Array.from({length:n},(_,i)=>f(i))
@@ -35,7 +35,9 @@ const keyword=(()=>{
    rms.push(Math.sqrt(sum/400))
   }
   const peak=Math.max(...rms),th=Math.max(.001,peak*.055)
-  const lo=Math.max(0,rms.findIndex(x=>x>=th)-2),hi=Math.min(rms.length,rms.findLastIndex(x=>x>=th)+4)
+  let last=rms.length-1
+  while(last>=0&&rms[last]<th)last--
+  const lo=Math.max(0,rms.findIndex(x=>x>=th)-2),hi=Math.min(rms.length,last+4)
   if(hi-lo<18||hi-lo>150||peak<.008)return []
   const frames=ar(hi-lo,i=>feature(a,(i+lo)*240))
   const avg=ar(D,j=>frames.reduce((s,row)=>s+row[j],0)/frames.length)
@@ -46,20 +48,48 @@ const keyword=(()=>{
   })
   return spec.map((row,i)=>row.map((x,j)=>Math.round(1000*(x*.5+spec[Math.max(i-1,0)][j]*.25+spec[Math.min(i+1,spec.length-1)][j]*.25))/1000))
  }
- function distance(a,b){
-  const n=a.length,m=b.length
-  if(Math.min(n,m)<.60*Math.max(n,m)||!m||!n)return 9
-  const d=ar(n+1,()=>new Float32Array(m+1).fill(99))
-  d[0][0]=0
-  for(let i=1;i<=n;i++)for(let j=1;j<=m;j++){
-   if(Math.abs(i/n-j/m)>.26)continue
-   let cost=0
-   for(let k=0;k<=D;k++)cost+=(a[i-1][k]-b[j-1][k])**2
-   d[i][j]=Math.min(d[i-1][j-1],d[i-1][j]+.09,d[i][j-1]+.09)+cost
+ // 72 time steps, 14 features each. Only run after the local endpoint detector.
+ const layers=wakeWeights.map(([scale,bias,encoded])=>{
+  const bytes=atob(encoded)
+  const weights=Float32Array.from(bytes,c=>(c.charCodeAt(0)<<24>>24)*scale)
+  return {bias,weights}
+ })
+ function conv(input,width,layer,kernel,pool){
+  const {bias,weights}=layer
+  const steps=input.length/width,channels=bias.length
+  const output=new Float32Array(steps/pool*channels)
+  const stride=width*kernel,pad=width*(kernel>>1)
+  for(let i=0;i<steps;i++){
+   const start=i*width-pad,lo=Math.max(0,-start),hi=Math.min(stride,input.length-start)
+   const offset=Math.floor(i/pool)*channels
+   for(let j=0;j<channels;j++){
+    let v=bias[j]
+    const base=j*stride
+    for(let k=lo;k<hi;k++)v+=input[start+k]*weights[base+k]
+    // Max pooling over zero-initialized cells also applies ReLU.
+    if(v>output[offset+j])output[offset+j]=v
+   }
   }
-  return d[n][m]*2/(n+m)
+  return output
  }
- return {extract,distance}
+ function score(audio){
+  const frames=extract(audio)
+  if(frames.length<29)return -Infinity
+  const input=new Float32Array(72*14)
+  for(let i=0;i<72;i++){
+   const t=i*(frames.length-1)/71,j=Math.min(Math.floor(t),frames.length-2)
+   for(let k=0;k<14;k++)input[14*i+k]=frames[j][k]+(frames[j+1][k]-frames[j][k])*(t-j)
+  }
+  const first=conv(input,14,layers[0],5,2)
+  const second=conv(first,24,layers[1],5,3)
+  const last=conv(second,32,layers[2],3,3)
+  return last.reduce((sum,x,i)=>sum+x*layers[3].weights[i],layers[3].bias[0])
+ }
+ function matches(audio,sensitivity){
+  const threshold=sensitivity==='careful'?6:sensitivity==='sensitive'?-1:1
+  return score(audio)>=threshold
+ }
+ return {matches,score}
 })()
 function combine(frames){
  const a=new Float32Array(frames.length*320)
@@ -86,7 +116,9 @@ class Endpoint {
    if(above)this.loud++
    this.quiet=above?0:this.quiet+1
    if(!this.chat&&this.audio.length>145){this.long=true;this.audio.shift()}
-   if(this.quiet>=(this.chat?46:24)||(this.chat&&this.audio.length>=1250)){
+   // A brief first syllable (ねぇ) can be followed by a longer pause.
+   const endFrames=this.chat?46:this.loud<=22?32:22
+   if(this.quiet>=endFrames||(this.chat&&this.audio.length>=1250)){
     const ready=this.loud>=7&&!this.long
     const a=ready?combine(this.audio.slice(0,this.audio.length-Math.max(0,this.quiet-6))):null
     this.reset()

@@ -35,17 +35,14 @@ body.room.ready.hubHome.toolsOpen #dock{opacity:1;pointer-events:auto;transform:
 #hubBook.voiceSetup p{line-height:1.45;margin:5px 0 9px;font-size:12px}
 #hubBook.voiceSetup label{font-size:14px;padding:5px 0}
 #hubBook.voiceSetup .bookActions{margin:9px 0}
-#hubBook #hubTrain{background:#604a7b;color:white}
+#hubBook #hubAccuracy{margin-left:auto;font-size:13px;width:auto}
+#hubBook #eraseWake{color:#734766;font-size:13px}
 #hubBook #apiRow{display:flex;gap:6px;align-items:center}
 #hubBook #assistantKey{min-width:0;width:auto;flex:1;height:37px;border-radius:11px;border:1px solid #ddd2e9;background:white;color:#352847;font-size:15px;padding:6px 9px}
 #hubBook :is(#saveAssistantKey,#testAssistant){background:#ece7f5;border-radius:12px;padding:8px 13px;color:#493459;font-size:13px}
 #hubBook #testAssistant{width:100%}
 #hubBook #checkReport{color:#473065;font-weight:bold;overflow-wrap:anywhere}
 #voiceDetails summary{font-weight:600;font-size:13px;cursor:pointer;padding:7px 0}
-body.room #hands.voiceLesson{width:min(370px,94vw);padding:16px}
-body.room #hands.voiceLesson>:not(.practice,#voiceIssue,#talkTitle,#handsX){display:none!important}
-body.room #hands.voiceLesson h2{font-size:17px;margin:6px 0 14px}
-body.room #hands.voiceLesson .practice{margin:0}
 @media(orientation:portrait){
  body.room.ready.hubHome:not(.toolsOpen) #homeColumn{width:90%;left:5%;top:5%;bottom:5%;justify-content:space-between;align-items:center}
  body.room.ready.hubHome:not(.toolsOpen) #cat{left:50%;height:min(78dvh,132vw);top:auto;bottom:-2vh;mask-image:none}

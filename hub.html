@@ -33,9 +33,8 @@
   <p id="bookTip"></p>
  </div>
  <div id="hubOptions" hidden>
-  <div class="bookActions"><button id="hubTrain">呼びかけを3回登録</button></div>
   <label><input id="hubWake" type="checkbox">「ねぇ、こはく」で呼ぶ</label>
-  <p id="wakeState"></p>
+  <p>声の登録は不要です。呼びかけは端末内で判定します。</p>
   <div id="apiRow" hidden><input id="assistantKey" type="password" autocomplete="off" spellcheck="false" maxlength="1024" placeholder="OpenAI API キー" aria-label="OpenAI API キー"><button id="saveAssistantKey">保存</button></div>
   <p id="hubKey"></p>
   <label><input id="hubCloud" type="checkbox">音声認識と AI 会話を有効にする</label>
@@ -46,6 +45,8 @@
   </div>
   <p id="checkReport" role="status"></p>
   <details id="voiceDetails"><summary>声・機器・その他の設定</summary>
+  <label>呼びかけの感度 <select id="hubAccuracy"><option value="normal">標準</option><option value="careful">慎重</option><option value="sensitive">反応しやすい</option></select></label>
+  <button id="eraseWake" hidden>旧版で登録した声の特徴を削除</button>
   <label><input id="hubFollow" type="checkbox">返事の後も15秒間、次の発話を受け付ける</label>
   <label><input id="hubSpeak" type="checkbox">Irodori で読み上げる</label>
   <label><input id="hubReturn" type="checkbox">カメラで動きを検知したら今日の予定を表示</label>
@@ -53,7 +54,7 @@
    <div class="hubHead"><video id="hubPreview" muted playsinline autoplay></video><div><small id="hubHardwareInfo"></small><meter min="0" max="1" value="0" id="hubLevel" aria-label="マイク入力"></meter><button id="hubTone">試験音を鳴らす</button></div></div>
   </details>
   <div class="bookActions"><button id="hubKeySetup">声・API 設定</button></div>
-  <p>声の登録は本人認証ではありません。近くにいる人の声や誤検出でも起動することがあります。写真は確認した1枚を送信します。Android の読み上げ文は接続先サーバーに送ります。</p>
+  <p>近くにいる人の声や誤検出でも起動することがあります。写真は確認した1枚を送信します。Android の読み上げ文は接続先サーバーに送ります。</p>
   </details>
  </div>
  <div role="status" id="bookStatus"></div>

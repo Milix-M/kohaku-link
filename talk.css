@@ -3,21 +3,14 @@
 #hands h2{font-size:23px;margin:0}
 #hands p{font-size:13px;margin:8px 0 12px;color:#685e78}
 #hands .practice{background:#f3ecf8;border-radius:17px;padding:14px 17px 12px;margin-bottom:14px}
-#hands .keyLine,#hands .practiceTop,#hands .lineButtons{display:flex;justify-content:space-between;align-items:center;gap:10px}
+#hands .keyLine,#hands .lineButtons{display:flex;justify-content:space-between;align-items:center;gap:10px}
 #hands .keyLine{margin:8px 0;font-size:13px;font-weight:bold}
 #hands .keyLine a{color:#704678}
-#stepsVoice{display:flex;gap:5px}
-#stepsVoice i{width:22px;height:7px;border-radius:9px;background:#d4c9df}
-#stepsVoice i.ok{background:#8867b9}
-#vu{height:4px;background:#dbd2e5;margin-top:9px;border-radius:9px;overflow:hidden}
-#vu i{display:block;width:100%;height:100%;transform-origin:left;transform:scaleX(0);background:#9461b0;transition:transform .08s}
 #hands input[type=checkbox]{width:16px;height:16px;flex:none;accent-color:#664585;margin-top:2px}
 #hands .option{display:flex;align-items:flex-start;gap:6px;font-size:13px;margin-top:10px}
 #hands #access,#hands select{background:white;color:#473b64;border:1px solid #ded3e3;padding:8px;border-radius:12px;font:inherit}
 #hands select{min-width:135px;padding:5px 12px}
 #hands .lineButtons button,#hands #arm{border-radius:20px;background:#60517e;color:white;padding:9px 19px}
-#hands #enroll{flex:1}
-#hands #eraseWake{background:white;color:#734766}
 #modeTabs{display:flex;border-radius:30px;background:#f0e8f1;padding:4px;gap:4px}
 #modeTabs button{border-radius:24px;padding:8px;flex:1}
 #modeTabs button[aria-pressed=true]{background:white;color:#66416b;box-shadow:0 1px 6px #3713391a}

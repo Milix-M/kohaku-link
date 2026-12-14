@@ -5,6 +5,7 @@ mkdir -p dist
 node captions.test.js
 node avatar.test.js
 node hub.test.js
+node wake.test.js
 node companion.test.js
 node progress.test.js
 node phrases.test.js

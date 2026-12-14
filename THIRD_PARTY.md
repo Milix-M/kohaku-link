@@ -8,3 +8,4 @@
 - 雑音除去には [RNNoise](rnnoise-LICENSE.txt)、[shiguredo rnnoise-wasm](shiguredo-LICENSE.txt)、[@sapphi-red/web-noise-suppressor](package/LICENSE) を使用しています。ビルド時にワークレットの準備完了通知を追加します。
 - QR コードには [jsQR](android/assets/jsQR-LICENSE.txt)、[qrcode-generator](android/qr/package/qrcode.js) および [go-qrcode](vendor/github.com/skip2/go-qrcode/LICENSE) を使用しています。
 - ビルド済みアプリの関連ライセンスとして [Go](licenses/Go-LICENSE.txt) と [MinGW](licenses/MinGW-Copyright.txt) を収録しています。
+- 呼びかけ判定モデルの作成には Irodori-TTS v5 Small MF と HTS Voice “Mei” による合成音声を使用しました。HTS Voice “Mei” は MMDAgent Project Team による作品です。Copyright (c) 2009–2013 Nagoya Institute of Technology, Department of Computer Science. CC BY 3.0 https://creativecommons.org/licenses/by/3.0/ ・ http://www.mmdagent.jp/ 。元の HTS 音声モデルは同梱していません。

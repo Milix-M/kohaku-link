@@ -4,12 +4,7 @@
 <p class="lead" id="modeHint">声の登録は不要です。接続したら、そのまま話し続けられます。</p>
 <div id="modeTabs"><button id="directMode" aria-pressed="true">すぐ話す</button><button id="wakeMode" aria-pressed="false">声で呼ぶ</button><button id="practiceMode" aria-pressed="false">無料テスト</button></div>
 <section class="practice" hidden>
-<div class="practiceTop"><b id="matchStatus">呼びかけを登録</b><div id="stepsVoice"><i></i><i></i><i></i></div></div>
-<div id="vu"><i></i></div>
-<p id="trainInfo" aria-live="polite">「ねえ、こはく」と3回。1回ずつ、表示が変わるまで待ってください。</p>
-<div class="lineButtons"><button id="enroll">声を登録する</button><button id="eraseWake" hidden>消去</button></div>
-<label class="option"><input type="checkbox" id="keepPattern">声の特徴をこの PC に保存して次回も使う</label>
-<div class="keyLine"><label for="accuracy">呼びかけの感度</label><select id="accuracy"><option value="0">標準</option><option value="-0.12">慎重</option><option value="0.1">反応しやすい</option></select></div>
+<div class="keyLine"><label for="accuracy">呼びかけの感度</label><select id="accuracy"><option value="normal">標準</option><option value="careful">慎重</option><option value="sensitive">反応しやすい</option></select></div>
 </section>
 <section id="realBox">
 <section id="motionSetting">

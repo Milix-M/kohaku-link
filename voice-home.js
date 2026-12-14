@@ -51,13 +51,12 @@ function clearSetup(){
 }
 function updateSettings(){
  const local=typeof Kohaku==='undefined'
- const saved=useStored(),trained=model.length===3
+ const saved=useStored()
  $('apiRow').hidden=!local||keyState!=='empty'
  label('hubKey',saved?(local?'API キーを保存済み':'サーバーのキーを使用') :local?
   (keyState==='empty'?'キーはこの Windows ユーザー用に暗号化して保存します。':'保存キーを開けません。声・API 設定で再設定してください。'):
   'サーバーで API キーを設定し、通話を許可してください。')
- label('hubTrain',trained?'呼びかけを登録し直す':'呼びかけを3回登録')
- label('wakeState',trained?'声を登録済み。AI 会話がオフのときは端末内で返事を試せます。':'声の特徴を端末に保存します。呼びかけの練習はキー不要です。')
+ $('eraseWake').hidden=!prefs.wakeVoice
  $('apiCheck').hidden=!cloudOK()
 }
 window.refreshVoiceSetup=()=>{if($('hubBook').open&&page==='settings')updateSettings()}

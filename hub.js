@@ -8,7 +8,7 @@
  const enabled=()=>roomMode&&phase==='off'&&body.classList.contains('hubHome')
  const visible=()=>enabled()&&!document.hidden&&!document.querySelector('dialog[open]')
  const cloudOK=()=>$('hubCloud').checked&&useStored()
- const wakeOK=()=>$('hubWake').checked&&model.length===3
+ const wakeOK=()=>$('hubWake').checked
  const settings=['hubCloud','hubWake','hubFollow','hubSpeak','hubReturn']
  function note(t,ms=5000){lastTip=t;tipUntil=Date.now()+ms;paint()}
  function label(id,t){const e=$(id);if(e.textContent!==t)e.textContent=t}
@@ -31,7 +31,7 @@
   const waiting=waking&&context?.state==='running'
   const hint=job?.state||(listen?'聞いているよ':tipUntil>now?lastTip:
     waking&&!waiting?'待機を開始する':
-    waiting?(cloudOK()?'「ねぇ、こはく」と呼んでね':'呼びかけテスト ・「ねぇ、こはく」'):
+    waiting?(cloudOK()?'「ねぇ、こはく」と呼んでね':'「ねぇ、こはく」を試す'):
     wakeOK()&&!readyStream&&!opening?'会話用マイクをオンにする':
     wakeOK()?'呼びかけを準備中':cloudOK()?'話しかける':'声で呼ぶ設定')
   label('hubInfo',hint)
@@ -99,11 +99,7 @@
    stream=s;source=context.createMediaStreamSource(s)
    node=new AudioWorkletNode(context,'room-mic',{numberOfInputs:1,numberOfOutputs:0})
    const wake=new Endpoint(false,audio=>{
-    if(!wakeOK())return
-    const t=keyword.extract(audio)
-    if(!t.length)return
-    const scores=model.map(x=>dist(x,t)).sort((a,b)=>a-b)
-    if(.58*scores[0]+.42*scores[1]>=.74+Number($('accuracy').value))return
+    if(!wakeOK()||!wakeDetected(audio))return
     showTools(false)
     if(cloudOK()){capture();return}
     // The local test uses a bundled phrase. Do not capture a follow-up.
@@ -366,16 +362,16 @@
  $('bookItem').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)$('bookSave').click()}
  for(const id of settings){
   const el=$(id)
-  el.checked=prefs[id]==='yes'||(prefs[id]===undefined&&['hubFollow','hubSpeak'].includes(id))
+  el.checked=prefs[id]==='yes'||(prefs[id]===undefined&&['hubWake','hubFollow','hubSpeak'].includes(id))
   el.onchange=()=>{
    if(id==='hubCloud'&&!el.checked){stopTurn();cancelProbe()}
-   if(id==='hubWake'&&el.checked&&model.length===3&&!readyStream)prepareMic()
+   if(id==='hubWake'&&el.checked&&!readyStream)prepareMic()
    try{prefs[id]=el.checked?'yes':'no'}catch{label('bookStatus','設定はこの画面を閉じるまで有効です。')}
    updateSettings()
   }
  }
  function switchMode(hub){
-  if(!hub)restoreWake=!!readyStream
+  if(!hub)restoreWake=!!(readyStream||opening)
   stopTurn();endDemo()
   body.classList.toggle('hubHome',hub)
   $('callHome').scrollTop=0
@@ -384,18 +380,10 @@
  $('hubTalk').onclick=()=>switchMode(false)
  $('backHome').onclick=()=>switchMode(true)
  $('hubKeySetup').onclick=()=>{$('hubBook').close();switchMode(false);$('talkToggle').click()}
- $('hubTrain').onclick=()=>{
-  $('hubBook').close();$('talkToggle').click();chooseMode('practice')
-  $('keepPattern').checked=true
-  panelTalk.classList.add('voiceLesson')
-  $('talkTitle').textContent='「ねぇ、こはく」を3回'
-  $('enroll').click()
+ $('eraseWake').onclick=()=>{
+  try{delete prefs.wakeVoice;$('eraseWake').hidden=true}
+  catch{label('bookStatus','旧版の登録データを削除できませんでした。')}
  }
- panelTalk.addEventListener('close',()=>{
-  panelTalk.classList.remove('voiceLesson')
-  $('talkTitle').textContent='リアルタイム通話'
-  if(enabled()){if(wakeOK())prepareMic();paint()}
- })
  $('hubMic').onclick=()=>{
   if(job||listen){stopTurn();note('待機に戻りました');return}
   if(!cloudOK()){openBook('settings');return}
