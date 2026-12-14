@@ -12,6 +12,6 @@ node --check mic.js
 python build.py
 mkdir -p dist
 gofmt -w *.go
-GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -H=windowsgui" -o dist/Kohaku-Link-1.12.exe service.go link.go connect.go assistant.go companion.go iro.go vault.go windows.go
+GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -H=windowsgui" -o dist/Kohaku-Link-1.12.1.exe service.go link.go connect.go assistant.go companion.go iro.go vault.go windows.go
 ls -lh dist/Kohaku-Link*
 go build -o check-server service.go link.go connect.go assistant.go companion.go iro.go vault.go linux.go

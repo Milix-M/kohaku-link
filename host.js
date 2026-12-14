@@ -34,7 +34,7 @@ async function link(action){
   $('linkQR').replaceChildren();$('linkCode').textContent=''
   document.body.classList.remove('hosting')
   dialog.close();window.kohakuApp?.start()
-  $('linkClose').hidden=false;roomLine('共有を停止しました。カメラとマイクは右上からオンにできます。',4200)
+  $('linkClose').hidden=false;roomLine('共有を停止しました。カメラとマイクは「お部屋の設定」からオンにできます。',4200)
  }else{
   $('allowCalls').disabled=!data.saved;$('allowCalls').checked=false
   $('linkKeyInfo').textContent=data.saved?'通話中は OpenAI の API 料金がかかります。':'通話には、先に PC の画面で API キーを保存してください。'

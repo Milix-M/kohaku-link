@@ -31,8 +31,6 @@
     node&&wakeOK()?(context?.state==='running'?'「ねえ、こはく」と呼んでね ・ 端末内で待機':'画面をタッチして呼びかけ待ちを開始'):
     !cloudOK()?'常駐中 ・ 音声と AI は常駐設定から':'常駐中 ・ タップしてお話ししよう')
   label('hubInfo',state)
-  window.hubSending=!!job?.sending
-  window.liveDevices()
  }
  function detach(){
   sequence++;listen=null
@@ -49,7 +47,7 @@
    if(keepPose!==true)livePose.stop()
   }
   ignoreUntil=performance.now()+550
-  window.hubSending=false;paint()
+  paint()
  }
  function tone(freq=660,at=0){
   if(!context||context.state!=='running')return
@@ -114,9 +112,9 @@
   for(let i=0;i<b.length;i+=8192)s+=String.fromCharCode(...b.subarray(i,i+8192))
   return btoa(s)
  }
- function step(work,state,sending=false){
+ function step(work,state){
   if(work!==job)throw Error('中止')
-  work.state=state;work.sending=sending;paint()
+  work.state=state;paint()
  }
  async function say(work,text){
   const display=()=>roomLine(text,Math.max(6000,Math.min(24000,text.length*180)))
@@ -175,7 +173,7 @@
   }
   try{
    if(audio){
-    step(work,'音声を文字にしています',true)
+    step(work,'音声を文字にしています')
     line=await post('transcribe',{pcm:pcmBase64(audio)})
     if(!line||/^(ご視聴ありがとうございました|字幕をご覧いただきありがとうございました)[。！]*$/.test(line))throw Error('聞き取れませんでした。')
    }
@@ -198,7 +196,7 @@
      if(entry){await say(work,entry.question?'そうなんだ。応援しているよ！':'うん、覚えておくね。');return}
     }
     if(!cloudOK()){openBook('settings');label('bookStatus','自由会話には保存済みキーと AI の有効化が必要です。');$('hubText').value=line;return}
-    step(work,'返事を考えています',true)
+    step(work,'返事を考えています')
     if($('aiMotion').checked&&$('motionStyle').value!=='manual')livePose.play({expression:'thinking',gesture:'up'},.48)
     const learn=auto()&&!picture&&!journal.sensitive(line)
     const facts=picture?'':JSON.stringify({memory:store.state.facts.slice(0,12).map(x=>x.slice(0,100)),recent:store.state.history.slice(-4),...(auto()?journal.context(line):{})})
@@ -373,8 +371,7 @@
   $('hubText').value='';run(q,null)
  }
  $('hubText').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)$('hubSend').click()}
- $('micLive').addEventListener('click',()=>{if(enabled())stopTurn()},true)
- for(const id of ['devices','sensors','toDesk'])$(id)?.addEventListener('click',()=>{if(enabled())stopTurn()},true)
+ for(const id of ['devices','toDesk'])$(id)?.addEventListener('click',()=>{if(enabled())stopTurn()},true)
  document.addEventListener('visibilitychange',()=>{if(document.hidden&&enabled())stopTurn()})
  window.addEventListener('pagehide',stopTurn)
  const ring=$('hubRing')

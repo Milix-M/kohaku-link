@@ -98,7 +98,7 @@ async function openMic(){
  if(ticket!==micTicket)return false
  const s=await prepareMic()
  if(ticket!==micTicket)return false
- if(!s)throw Error('マイクの許可と接続を確認し、右上のマイクを押してください。')
+ if(!s)throw Error('マイクの許可と接続を確認し、「お部屋の設定」で会話用マイクをオンにしてください。')
  readyStream=null
  micStream=s
  micStream.getAudioTracks()[0].onended=()=>{if(ticket===micTicket)fail('マイクが切れました。接続を確認してください。')}
@@ -492,7 +492,7 @@ document.addEventListener('visibilitychange',()=>{
 document.addEventListener('visibilitychange',()=>{
  if(!document.hidden&&phase==='waiting'){delayUntil=performance.now()+500;monitor(true)}
 })
-for(const id of ['devices','sensors'])$(id).addEventListener('click',()=>{
+$('devices').addEventListener('click',()=>{
  if(phase==='preparing')kill();else if(liveTalk())waitAgain(mode==='direct'?'設定を開いたので通話を終了しました。':'設定を開いたので呼びかけ待ちに戻りました。')
 },true)
 document.addEventListener('keydown',e=>{
@@ -530,34 +530,24 @@ function prepareMic(){
  window.liveDevices()
  return opening
 }
-function chip(id,active,loading,failed,muted){
- const el=$(id),b=el.querySelector('b')
- const state=loading?'許可待ち':failed?'再試行':muted?'ミュート':active?'ON':'OFF'
- if(b.textContent!==state)b.textContent=state
- el.setAttribute('aria-pressed',String(!!active&&!muted))
-}
 window.liveDevices=()=>{
- const cam=inputDevices.cam,clap=inputDevices.clap
- const muted=phase==='live'&&call?.muted
- const mic=readyStream||micStream||clap.stream
- chip('camLive',cam.stream,cam.pending,cam.failed)
- chip('micLive',mic,opening||clap.pending,micFailed||clap.failed,muted)
- $('micLive').disabled=phase!=='off'&&phase!=='live'
- const info=window.hubSending?'AI に送信中':phase==='live'?(muted?'送信停止':'音声送信中'):phase==='joining'?'接続準備中':clap.stream?'手拍子・PC内':micFailed?'マイクの許可を確認':cam.failed?'映像なし・PC内':mic||cam.stream?'PC内のみ':''
- if($('localState').textContent!==info)$('localState').textContent=info
- $('liveInputs').classList.toggle('transmitting',window.hubSending||phase==='live'&&!muted)
- const label=mic||opening?'通話を開始':'マイクをオンにして通話'
+ const mic=readyStream||micStream
+ const button=$('micSwitch')
+ toggleDisplay('micSwitch',!!mic)
+ button.disabled=phase!=='off'
+ if(opening)button.textContent='取消'
+ else if(micFailed)button.textContent='再試行'
+ const clap=inputDevices.clap
+ const label=mic||opening||clap.stream?'通話を開始':'マイクをオンにして通話'
  const start=$('quickStart').querySelector('span')
  if(start.textContent!==label)start.textContent=label
 }
-$('camLive').onclick=()=>device('cam')
-$('micLive').onclick=()=>{
- if(phase==='live'){$('micToggle').click();return}
+$('micSwitch').onclick=()=>{
  if(phase!=='off')return
  homeNote('')
- if(readyStream||opening||inputDevices.clap.stream||inputDevices.clap.pending){
-  stopReady();shut('clap')
- }else {shut('clap');prepareMic()}
+ $('deviceInfo').textContent=''
+ if(readyStream||opening)stopReady()
+ else {shut('clap');prepareMic()}
 }
 $('clapSwitch').addEventListener('click',()=>{if(phase==='off')stopReady()},true)
 $('quickStart').onclick=()=>{
