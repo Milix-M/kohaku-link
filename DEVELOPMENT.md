@@ -15,6 +15,7 @@ KOH_TEST_AVX2=1 ./kohaku-server --offline --check --threads 4 --model /path/to/v
 ## 共通実装
 
 - 常駐画面は hub.html、hub.js、voice-home.js、voice-home.css を使用する。呼びかけ練習は内蔵音声だけで動作し、外部へ送らない。接続テストは明示操作でのみ実行する。/transcribe には内蔵音声、/ask には固定文を渡し、会話履歴、手帳、カメラやマイクの入力は使わない。
+- proximity.js は夜間だけ既存のカメラ追従処理から動きのある領域を受け取る。長辺160ピクセルに縮小した濃淡画像を Web Worker で処理し、近くの顔が同じ領域で2回検出されると15秒間減光を解除する。判定中は次のフレームを送らない。非表示、カメラ停止、静音時間終了時に Worker とタイマーを破棄する。node proximity.test.js で判定を検証できる。
 - 夜間の減光は web/room.html の #dimmer で制御する。確認時は 23 時〜翌 7 時に画面を操作せず 7 秒待ち、減光後に「ねぇ、こはく」と呼ぶ。練習の返事、聞き取り、6 秒以上の応答待ち、読み上げ、字幕が消えた後の続きの受付中も減光せず、待機に戻ると減光することを確認する。
 - 通話・発話分割・音声の再生・字幕は talk.js、設定画面は talk.html と talk.css、音声入力は mic.js と wake.js。字幕の初期値は ready。発話を中断したら字幕と再生待ちの列も破棄する。
 - build.py と addon.py が画面を組み立て、host.py が Windows 専用の共有画面を追加する直前に android/base.html を生成する。生成した HTML や talk.gz は直接編集しない。

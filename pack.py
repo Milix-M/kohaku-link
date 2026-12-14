@@ -1,14 +1,14 @@
 from pathlib import Path as P
 import zipfile
 dest=P('dist')
-guide=dest/'Kohaku-Link-1.12.6-Guide.txt'
+guide=dest/'Kohaku-Link-1.12.7-Guide.txt'
 s=P('guide.txt').read_text()
 guide.write_bytes(s.replace('\n','\r\n').encode('utf-8-sig'))
 assert guide.read_text(encoding='utf-8-sig')==s
-z=dest/'Kohaku-Link-1.12.6.zip'
+z=dest/'Kohaku-Link-1.12.7.zip'
 with zipfile.ZipFile(z,'w',compression=zipfile.ZIP_DEFLATED,compresslevel=9) as f:
- for p in [dest/'Kohaku-Link-1.12.6.exe',guide]:f.write(p,p.name)
+ for p in [dest/'Kohaku-Link-1.12.7.exe',guide]:f.write(p,p.name)
 with zipfile.ZipFile(z) as f:
- assert f.testzip()==None and f.read('Kohaku-Link-1.12.6.exe')==(dest/'Kohaku-Link-1.12.6.exe').read_bytes()
+ assert f.testzip()==None and f.read('Kohaku-Link-1.12.7.exe')==(dest/'Kohaku-Link-1.12.7.exe').read_bytes()
  print(f.namelist(),z.stat().st_size)
 print(guide.read_text()[:140])

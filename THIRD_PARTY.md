@@ -11,3 +11,4 @@
 - 呼びかけ判定モデルの作成には Irodori-TTS v5 Small MF と HTS Voice “Mei” による合成音声を使用しました。HTS Voice “Mei” は MMDAgent Project Team による作品です。Copyright (c) 2009–2013 Nagoya Institute of Technology, Department of Computer Science. CC BY 3.0 https://creativecommons.org/licenses/by/3.0/ ・ http://www.mmdagent.jp/ 。元の HTS 音声モデルは同梱していません。
 - 時計の [Outfit](web/fonts/outfit-OFL.txt) と日本語の [Zen Maru Gothic](web/fonts/zenmarugothic-OFL.txt) は Google Fonts から取得し、使用文字を絞った WOFF2 として同梱しています。いずれも SIL Open Font License 1.1 です。
 - 天気予報と地域検索は [Open-Meteo](https://open-meteo.com/) を利用します。地域検索データは [GeoNames](https://www.geonames.org/) によるものです。
+- 近接判定に [pico の facefinder v6](https://github.com/nenadmarkus/pico/blob/6ed0feb156a66965b0383fa0e1f5cf2573239567/core/facefinder) を使用しています。検出モデルは [web/facefinder](web/facefinder) にそのまま収録し、[モデルの仕様](https://github.com/nenadmarkus/pico/blob/6ed0feb156a66965b0383fa0e1f5cf2573239567/core/picornt.c) に基づいて JavaScript で判定します。[MIT ライセンス](licenses/pico-LICENSE.txt) が適用されます。

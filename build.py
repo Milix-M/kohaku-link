@@ -14,7 +14,9 @@ def put(a,b):
 for family in ['outfit','zenmarugothic']:
  font=P('web/fonts',family+'.woff2').read_bytes()
  put('@@'+family+'@@',base64.b64encode(font).decode())
-for name in ['weather.js','avatar.js', 'talk.html', 'bar.html', 'web/pixi.min.js', 'web/live2dcubismcore.min.js', 'web/cubism4.min.js', 'web/credits.json', 'web/voice-clips.json', 'web/model.json', 'web/room-clips.json', 'web/more-room-clips.json']:
+put('@@facefinder@@',base64.b64encode(P('web/facefinder').read_bytes()).decode())
+put('@@picoLicense@@',json.dumps(P('licenses/pico-LICENSE.txt').read_text()))
+for name in ['proximity.js','weather.js','avatar.js', 'talk.html', 'bar.html', 'web/pixi.min.js', 'web/live2dcubismcore.min.js', 'web/cubism4.min.js', 'web/credits.json', 'web/voice-clips.json', 'web/model.json', 'web/room-clips.json', 'web/more-room-clips.json']:
  put("@@"+name+"@@",P(name).read_text())
 put('</style>',P('talk.css').read_text()+P('hub.css').read_text()+P('companion.css').read_text()+P('voice-home.css').read_text()+'</style>')
 put('</script><!-- Go runtime','\n;(()=>{\nconst instant='+json.dumps(instant)+';\nconst voiceWorklet='+json.dumps(P('mic.js').read_text())+';\n'+'const wakeWeights='+P('wake-weights.json').read_text().strip()+';\n'+P('wake.js').read_text()+'\n'+P('progress.js').read_text()+'\n'+P('avatar-call.js').read_text()+'\n'+P('talk.js').read_text()+'\n'+P('hub-core.js').read_text()+'\n'+P('companion-core.js').read_text()+'\n'+P('hub.js').read_text().replace('// COMPANION',P('companion.js').read_text()).replace('// VOICE_HOME',P('voice-home.js').read_text())+'\n})();\n</script><!-- Go runtime')
