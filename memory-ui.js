@@ -34,9 +34,9 @@ function refreshPrivacy(reset=true){
  const off=memory.paused()
  for(const k of [...controls,'autoDiary'])if(k!=='memoryPaused')$(k).disabled=off
  if(reset){
- $('myName').value=journal.db.profile.name
- $('tone').value=journal.db.profile.tone
- $('myWish').value=journal.db.profile.wish
+  $('myName').value=journal.db.profile.name
+  $('tone').value=journal.db.profile.tone
+  $('myWish').value=journal.db.profile.wish
  }
  $('recentRows').hidden=true
  $('recentRows').replaceChildren()
@@ -149,7 +149,7 @@ function memories(){
  list.replaceChildren()
  const pending=db.entries.filter(e=>e.source==='候補').length
  label('journalTitle',memory.paused()?'記憶をお休み中':pending?'一緒に確認したいことがあるよ':db.entries.length?'ふたりの記録':'何から話そうか。')
- label('journalSubtitle',db.entries.length?db.entries.length+'件の記録　'+(pending?'確認待ち '+pending+'件　':'')+(auto()?'自動記録オン':'自動記録オフ'):'「次はここから、ギターの練習」と話すと、次の日も続きから始められます。')
+ label('journalSubtitle',db.entries.length?(memory.overview().days.size>1?'一緒に記録した日　'+memory.overview().days.size+'日　':db.entries.length+'件の記録　')+(pending?'確認待ち '+pending+'件　':'')+(auto()?'自動記録オン':'自動記録オフ'):'「次はここから、ギターの練習」と話すと、次の日も続きから始められます。')
  if(!rows.length)list.append(el('p',db.entries.length?'当てはまる記憶はありません。':'「書き留める」で最初の一つを残せます。'))
  for(const e of rows.slice(0,maxShown)){
   const article=el('article','');article.dataset.id=e.id
@@ -173,12 +173,16 @@ function review(){
  const lead=memory.next(now)
  label('reviewTitle',lead?'話の続き、ここから。':'日々の振り返り')
  label('reviewLead',lead?lead.note:memory.paused()?'記憶はお休み中です。':'残した記憶を、日付や話題ごとにたどれます。')
+ // A record that is both pinned and recent gets one row, with all its labels.
+ const shown=new Set()
  function group(title,rows){
+  rows=rows.filter(e=>!shown.has(e.id))
   if(!rows.length)return
   panel.append(el('h3',title))
   for(const e of rows.slice(0,6)){
+   shown.add(e.id)
    const r=el('article','')
-   r.append(el('small',(e.legacy?'以前':detail(e.at))+'　'+e.kind+(e.topic?'　'+e.topic:'')),el('strong',e.note))
+   r.append(el('small',(e.pinned?'★　':'')+(e.legacy?'以前':detail(e.at))+'　'+e.kind+(e.topic?'　'+e.topic:'')),el('strong',e.note))
    button(r,'この話を続ける',()=>{
     memory.mark(e);diary.close();showTools(true)
     $('hubText').value='「'+e.note+'」の続きで、';$('hubText').focus()
@@ -191,6 +195,45 @@ function review(){
    button(r,'記録を見る',()=>{openDiary();$('searchMemo').value=e.note;memories()})
    panel.append(r)
   }
+ }
+ const calendar=$('reviewCalendar')
+ calendar.hidden=!v.days.size
+ if(!calendar.hidden){
+  const oldest=v.all.reduce((min,e)=>e.legacy?min:Math.min(min,e.at),Infinity)
+  const selected=$('dayNotes')
+  function draw(offset){
+   const days=memory.week(now,offset)
+   const date=d=>new Date(d.at).toLocaleDateString('ja-JP',{month:'numeric',day:'numeric'})
+   label('rangeName',date(days[0])+' 〜 '+date(days[6]))
+   $('weekBefore').disabled=days[0].at<=oldest
+   $('weekAfter').disabled=offset>=0
+   $('weekBefore').onclick=()=>draw(offset-1)
+   $('weekAfter').onclick=()=>draw(offset+1)
+   const rail=$('weekDays')
+   rail.replaceChildren();selected.replaceChildren()
+   for(const [i,d] of days.entries()){
+    const b=button(rail,'',()=>{
+     const before=b.getAttribute('aria-pressed')==='true'
+     selected.replaceChildren()
+     for(const node of rail.children)node.setAttribute('aria-pressed','false')
+     if(before)return
+     b.setAttribute('aria-pressed','true')
+     for(const item of d.rows.slice(0,12)){
+      const line=button(selected,item.note,()=>{
+       openDiary();$('searchMemo').value=item.note;memories()
+      })
+      line.prepend(el('small',item.kind+'　'))
+     }
+     if(d.rows.length>12)selected.append(el('p','新しい12件を表示しています。'))
+    })
+    b.append(el('small','月火水木金土日'[i]),el('b',new Date(d.at).getDate()))
+    b.disabled=!d.rows.length
+    b.setAttribute('aria-label',date(d)+'　'+d.rows.length+'件')
+    b.setAttribute('aria-pressed','false')
+    if(d.key===journal.localDay(now))b.setAttribute('aria-current','date')
+   }
+  }
+  draw(0)
  }
  group('さっき参照した記憶',memory.sources())
  group('続きと目標',v.threads)
@@ -211,7 +254,7 @@ function review(){
  }
  group('今日',v.today);group('昨日',v.yesterday)
  group('大切にしていること',v.pins)
- group('最近の出来事',v.all.filter(e=>!v.today.includes(e)&&!v.yesterday.includes(e)&&!v.threads.includes(e)&&!e.pinned))
+ group('ほかの記録',v.all)
  if(!panel.children.length)panel.append(el('p','手帳で「続き」や「目標」を選んで記録してみてね。'))
 }
 diary.addEventListener('close',()=>{archive.hide();$('recentRows').replaceChildren();$('editor').hidden=true})

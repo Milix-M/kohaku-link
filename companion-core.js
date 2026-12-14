@@ -5,7 +5,7 @@ function companionJournal(storage,initialNotes=[]){
  const kinds=['メモ','出来事','好み','日課','人間関係','気持ち','ふたり','目標','続き']
  const tones=['いつものこはく','ゆっくり寄り添う','要点を短く']
  const feelings=['穏やか','わくわく','気になる','寄り添う','ほっとした']
- const sensitive=s=>/(?:秘密|内緒|記録しない|忘れて|覚えない|覚えなくて|保存しない|記憶しない|オフレコ|パスワード|暗証|口座|カード番号|住所|電話番号|病名|診断|通院|投薬|年収|給与|離婚|性的|API.?キー|https?:|@|sk-|\d{6}|\d{2,4}[-ー]\d{2,4}[-ー]\d{4})/i.test(String(s).normalize('NFKC'))
+ const sensitive=s=>/(?:秘密|内緒|忘れて|覚えない|覚えなくて|残さない|残さなくて|オフレコ|(?:保存|記録|記憶)(?:は|を|に)?(?:しない|しなくて|不要)|パスワード|暗証|口座|カード番号|住所|電話番号|病名|診断|通院|投薬|年収|給与|離婚|性的|API.?キー|https?:|@|sk-|\d{6}|\d{2,4}[-ー]\d{2,4}[-ー]\d{4})/i.test(String(s).normalize('NFKC'))
  const clean=(v,n)=>typeof v==='string'?v.replace(/[\u0000-\u001f]/g,' ').trim().slice(0,n):''
  const normalize=s=>s.normalize('NFKC').toLowerCase().replace(/[\s、。！？!?・「」『』…,.]/g,'')
  function localDay(t){const d=new Date(t);return [d.getFullYear(),d.getMonth()+1,d.getDate()].join('-')}
@@ -69,7 +69,7 @@ function companionJournal(storage,initialNotes=[]){
  }
  function put(item,now=Date.now()){
   const note=clean(item.note,180),question=clean(item.question,84),topic=clean(item.topic,36)
-  if(!note||sensitive(note+question+topic))return null
+  if(!note||sensitive(note+question+topic+(item.quote||'')))return null
   const source=item.source||'自分'
   const old=db.entries.find(e=>!e.closed&&normalize(e.note)===normalize(note))
   if(old){
@@ -163,10 +163,16 @@ function companionJournal(storage,initialNotes=[]){
   return {mood:mood(now),journal:refs.map(e=>({id:e.id,date:localDay(e.at),category:e.kind,
    topic:e.topic||'',note:e.note,source:e.source,asked:e.asked?e.question:''}))}
  }
- function next(now,limit,access={}){
+ function next(now,limit,access={},offerContinuation=false){
   const hour=new Date(now).getHours()
   if(!limit||hour<8||hour>=22||now<db.rest||now-db.last<10800000||db.days.filter(x=>x===localDay(now)).length>=limit)return null
-  return db.entries.filter(x=>visible(x,access)&&x.due&&x.question&&!x.asked&&x.due<=now&&now-x.due<7*day).sort((a,b)=>a.due-b.due)[0]||null
+  const allowed=x=>visible(x,access)&&!x.asked&&!sensitive(x.note+x.topic+x.question)
+  const due=db.entries.filter(x=>x.due&&x.question&&x.due<=now&&now-x.due<7*day&&allowed(x)).sort((a,b)=>a.due-b.due)[0]
+  if(due||!offerContinuation)return due||null
+  // Only one invitation per unfinished thread. Keep the subject private
+  // until the person explicitly asks for the continuation.
+  return db.entries.find(x=>x.kind==='続き'&&!x.question&&x.due<=now&&x.at<now&&now-x.at<7*day&&
+   localDay(x.at)!==localDay(now)&&allowed(x))||null
  }
  function asked(e,now){
   e.asked=e.updated=db.last=now

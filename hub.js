@@ -211,15 +211,39 @@
    if(!picture&&/^(?:今日は静かにして|今日は話しかけないで)[。！]*$/.test(line)){
     journal.db.rest=journal.future(Date.now(),1,8);journal.save();replyLine('うん、今日は静かにしているね。');return
    }
-   if(!picture&&/^(?:明日また聞いて|また明日|この話はおしまい)[。！]*$/.test(line)&&activeTopic){finishTopic(line.includes('明日'));return}
+   if(!picture&&/^(?:明日また聞いて|また明日|今はいい|この話はおしまい)[。！]*$/.test(line)&&activeTopic){finishTopic(line.includes('明日'));return}
    if(!picture&&/^(?:メニューを?開いて|設定を?開いて|手帳を?開いて)[。！]*$/.test(line)){
     work.openMenu=line;return
    }
+   const resume=!picture&&activeTopic&&!activeTopic.question&&/^(うん|はい|お願い|いいよ|聞かせて|続き|続きから|話そう)[。！!]*$/.test(line)?activeTopic:null
    hideTopic()
+   if(!picture){
+    const forgetTerm=line.normalize('NFKC').trim().match(/^(.{1,60}?)(?:のこと|の話|の記憶)?(?:は|を)?(?:忘れて|忘れてほしい|手帳から消して)(?:ね)?[。!]*$/)
+    if(forgetTerm){
+     const term=forgetTerm[1]
+     const matches=/^(それ|この|その|あの)$/.test(term)?memory.sources():
+      /^(今|今の|さっき|さっきの)$/.test(term)?memory.records().filter(e=>Date.now()-e.updated<600000).slice(0,1):memory.about(term)
+     if(!matches.length){await say(work,'今使える手帳には見つからなかったよ。');return}
+     if(matches.length>1){work.findMemo=matches[0].note.includes(term)?term:'';return}
+     work.proposal={kind:'forget',entry:matches[0],text:matches[0].note}
+     confirmAction(work.proposal)
+     return
+    }
+   }
    if(!picture&&/^(?:記憶|思い出|手帳)(?:を)?(?:見せて|開いて)[。！]*$/.test(line)){work.openMenu='手帳';return}
    if(picture)memory.clearFocus()
    const ephemeral=journal.sensitive(line)||memory.paused()
-   let text=picture?null:memory.local(line)??store.local(line,{...roomWeather.summary(),plans:data?.plan||[]})
+   let text=null
+   if(resume){
+    memory.mark(resume)
+    text='「'+resume.note+'」って残してたね。あれからどう？'
+   }else if(!picture)text=memory.local(line)??store.local(line,{...roomWeather.summary(),plans:data?.plan||[]})
+   if(text!==null&&!work.pose){
+    if(/^おやすみ/.test(text))work.pose={expression:'sleepy',gesture:'doze',next_gesture:'none'}
+    else if(/^おはよう|^おかえり/.test(text))work.pose={expression:'smile',gesture:'lean',next_gesture:'nod'}
+    else if(/^うん、|覚えたよ|って呼ぶね/.test(text))work.pose={expression:'smile',gesture:'nod',next_gesture:'none'}
+    else if(/手帳に|って残した|のことだね/.test(text))work.pose={expression:'neutral',gesture:'tilt',next_gesture:'nod'}
+   }
    if(text===null){
     if(!cloudOK()&&auto()&&journal.guess(line,Date.now())&&!journal.sensitive(line)){
      const entry=learnFrom(line,{})
@@ -238,7 +262,7 @@
     try{
      if(learn&&auto())learnFrom(line,answer,references)
      if(!picture&&!ephemeral&&memory.history()&&!journal.sensitive(text))
-      store.commit(s=>{s.history.push({scope:memory.scope(),user:line.slice(0,200),reply:text.slice(0,240)});s.history=s.history.slice(-4)})
+      store.commit(s=>{s.history.push({scope:memory.scope(),time:Date.now(),user:line.slice(0,200),reply:text.slice(0,240)});s.history=s.history.slice(-4)})
     }catch(e){work.warning=e.message}
    }
    if(id){forget(id);id=''}
@@ -259,6 +283,10 @@
      else if(work.openMenu.startsWith('手帳'))openDiary()
      else showTools(true)
     }
+    if(work.findMemo!==undefined){
+     openDiary();$('searchMemo').value=work.findMemo;memories()
+     notice('いくつか見つかったよ。消したい記憶を選んでね。')
+    }
     if(work.openPhoto)photo('')
     if(work.openResearch){$('researchTopic').value=work.openResearch;openDiary('work')}
     if(again&&visible()&&readyStream&&cloudOK()){
@@ -278,12 +306,16 @@
   return {kind:a.action,text:a.value.trim(),at,title:names[a.action]}
  }
  function confirmAction(item){
-  label('proposalTitle',item.title+'に追加しますか？')
+  const remove=item.kind==='forget'
+  label('proposalTitle',remove?'この記憶と直近の会話履歴を消しますか？':item.title+'に追加しますか？')
+  label('proposalAdd',remove?'消去する':'追加する')
   label('proposalText',(item.at?store.when(item.at)+'　':'')+item.text)
   $('proposal').showModal()
   $('proposalAdd').onclick=()=>{
    try{
-    roomLine(item.at?store.add(item.kind,item.text,+item.at,Date.now()):store.remember(item.kind,item.text))
+    if(remove){
+     eraseHistory();journal.remove(item.entry.id);memory.clearFocus();roomLine('手帳から消したよ。')
+    }else roomLine(item.at?store.add(item.kind,item.text,+item.at,Date.now()):store.remember(item.kind,item.text))
    }catch(e){note(e.message)}
    $('proposal').close();paint()
   }
@@ -441,7 +473,7 @@
  }
  // COMPANION
  window.hubReturnToRoom=()=>{
-  if(auto()&&journal.next(Date.now(),Number($('daily').value),memory.access()))return true
+  if(dueTopic(Date.now()))return true
   if(!visible()||job||listen||inQuiet()||!$('hubReturn').checked)return false
   roomLine('おかえり！ '+store.local('今日の予定',{plans:data?.plan||[]}),9500)
   livePose.play({expression:'smile',gesture:'lean',next_gesture:'wink'})

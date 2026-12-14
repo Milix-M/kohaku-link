@@ -2,9 +2,14 @@ const assert=require('node:assert/strict')
 const fs=require('node:fs'),vm=require('node:vm')
 const crypto=require('node:crypto').webcrypto
 const source=['hub-core','companion-core','personal','archive'].map(n=>fs.readFileSync(n+'.js','utf8')).join('\n')
+const elements=new Map()
+function element(id){
+ if(!elements.has(id))elements.set(id,{select(){},querySelectorAll(){return []},value:''})
+ return elements.get(id)
+}
 const {hubStore,companionJournal,personalMemory,archiveCodec,memoryArchive}=vm.runInNewContext(
  source+';({hubStore,companionJournal,personalMemory,archiveCodec,memoryArchive})',
- {crypto,TextEncoder,TextDecoder,atob,btoa,AbortController,setTimeout,clearTimeout})
+ {crypto,TextEncoder,TextDecoder,atob,btoa,AbortController,setTimeout,clearTimeout,$:element})
 const t=+new Date(2026,11,15,21),day=86400000
 const one={}
 const old=companionJournal(one)
@@ -35,9 +40,16 @@ assert.match(m.local('ギターの目標は一曲弾けるようになる',t+1),
 assert.match(m.local('ギターの進捗、コードを覚えた',t+2),/覚え/)
 assert.match(m.local('ギターの次の一歩はサビの練習',t+3),/そこから/)
 assert.match(m.local('ギターの振り返り',t+4),/一曲.*コード.*サビ/)
+assert.equal(m.local('ギターの目標は何だったっけ？',t+4),null)
+assert.ok(!j.db.entries.some(e=>e.note.includes('何だったっけ')))
+assert.match(m.local('ギターの目標は？',t+4),/一曲/)
 assert.match(m.local('ギターの続きは？',t+4),/サビ/)
 assert.match(m.local('今日何から始めよう？',t+4),/サビ/)
 assert.match(m.local('昨日の続きから',t+day),/サビ/)
+assert.match(m.local("先週を振り返って",t+day*7),/日分の記録/)
+assert.match(m.local('3日前に何を話したっけ？',t+day*3),/サビ/)
+assert.match(m.local("昨日の話、覚えてる？",t+day),/サビ/)
+assert.equal(m.week(t)[0].rows.length,1)
 assert.match(m.local('おやすみ',t+day*2),/うみ/)
 assert.match(m.local('おはよう',t+day),/サビ/)
 assert.equal(m.local('これから何ができるかな？',t),null)
@@ -99,6 +111,23 @@ assert.throws(()=>fixed.save())
 assert.equal(broken.kohakuJournal2,'invalid')
 j.wipe()
 assert.equal(companionJournal(prefs,store.state.facts).db.entries.length,0)
+{
+ const p={autoDiary:'yes'},book=companionJournal(p),st=hubStore(p),person=personalMemory(book,st,p)
+ assert.match(person.local('私のことをナツって呼んでね',t),/うん、ナツって/)
+ assert.match(person.local('今の話を覚えて',t),/どの話/)
+ st.commit(s=>s.history.push({scope:person.scope(),user:'小説の続きを書きたい',reply:'いいね',time:t}))
+ assert.match(person.local('今の話を続きに残して',t+1),/そこから/)
+ assert.match(person.local('それを覚えて',t+day),/どの話/)
+ const item=book.db.entries[0],tomorrow=book.future(t,1,10)
+ assert.equal(item.note,'小説の続きを書きたい')
+ assert.equal(book.next(t+2,1,person.access(),true),null)
+ assert.equal(book.next(tomorrow,1,person.access(),false),null)
+ assert.equal(book.next(tomorrow,1,person.access(),true),item)
+ assert.equal(book.next(tomorrow,1,{notes:false},true),null)
+ assert.equal(book.next(tomorrow+7*day,1,person.access(),true),null)
+ book.asked(item,tomorrow)
+ assert.equal(book.next(tomorrow+day,1,person.access(),true),null)
+}
 async function testArchive(){
  const codec=archiveCodec(),code=codec.generate(),box=await codec.open(code)
  assert.equal(code.length,43)
@@ -112,6 +141,40 @@ async function testArchive(){
  await assert.rejects(other.read(sealed))
  await assert.rejects(box.read('zzzz'+sealed.slice(4)))
  await assert.rejects(box.seal('a'.repeat(2**21)))
+ // A server may commit successfully even when the client sees a timeout.
+ const storage={},local=companionJournal(storage)
+ let remote=null,attempt=0
+ const api=async(path,body)=>{
+  assert.equal(path,'archive')
+  if(body.op==='get')return JSON.stringify(remote)
+  assert.equal(body.op,'put')
+  if(body.revision!==(remote?.revision||''))throw Error('conflict')
+  const sealed=body.sealed
+  const revision=require('node:crypto').createHash('sha256').update(Buffer.from(sealed,'base64')).digest('hex')
+  remote={sealed,revision}
+  if(!attempt++)throw Error('timeout')
+  return JSON.stringify(remote)
+ }
+ memoryArchive(local,storage,api,()=>{})
+ const tryUpload=async()=>{
+  element('archiveEnable').onclick()
+  for(let n=0;n<300&&element('archiveStatus').textContent.includes('確認中');n++)await new Promise(r=>setTimeout(r,5))
+ }
+ await tryUpload()
+ assert.match(element('archiveStatus').textContent,/timeout/)
+ local.put({note:'保存後に追加'})
+ await tryUpload()
+ assert.equal(JSON.parse(storage.kohakuBackup2).dirty,false)
+ assert.match(element('archiveStatus').textContent,/最終保存/)
+ const saved=await codec.open(JSON.parse(storage.kohakuBackup2).code)
+ assert.match(await saved.read(remote.sealed),/保存後に追加/)
+ const outside=await saved.seal('different copy')
+ const old=remote.revision
+ await api('archive',{op:'put',sealed:outside,revision:old})
+ local.put({note:'競合する変更'})
+ await tryUpload()
+ assert.match(element('archiveStatus').textContent,/conflict/)
+ assert.equal(remote.sealed,outside)
  console.log('Kohaku 2.0 migration, continuity, topics, access, corrections, retention and encrypted recovery PASS')
 }
 testArchive().catch(e=>{console.error(e);process.exitCode=1})

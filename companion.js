@@ -12,6 +12,7 @@
  let researchTask=null,reports=[],pendingReport=false,section='days'
  try{reports=JSON.parse(prefs.kohakuReports||'[]')}catch{}
  const auto=memory.auto
+ const dueTopic=now=>auto()&&!journal.fault&&journal.next(now,Number($('daily').value),memory.access(),$('offerThread').checked)
  const friendly=()=>visible()&&!job&&!listen&&!speaking&&!preparing&&!demo&&!window.voiceBusy&&!$('hubText').value&&!$('hubText').matches(':focus')
  const notice=t=>label('diaryStatus',t)
  const el=(tag,t)=>{const n=document.createElement(tag);n.textContent=t;return n}
@@ -64,16 +65,20 @@
     journal.asked(entry,now);memory.mark(entry)
     activeTopic=entry;$('afterTalk').hidden=false
    }
-   const text=entry.question
+   const text=entry.question||(journal.localDay(entry.at)===journal.localDay(journal.future(now,-1))?
+    '昨日、続きにしようって言ってた話、今ちょっと話す？':'前に残した話の続き、今なら話せそう？')
    if(preview||$('readFirst').checked)await say(work,text)
    else{
     roomLine(text,14000)
     if(canMove())livePose.play(work.pose)
    }
+  }catch(e){
+   work.warning=e.message||'手帳に記録できませんでした。'
   }finally{
    if(job===work){
     stopTurn(true)
-    if(!preview)note(wakeOK()&&cloudOK()?'「ねぇ、こはく」で返事してね':'話しかける',10000)
+    if(work.warning)note(work.warning,9500)
+    else if(!preview)note(wakeOK()&&cloudOK()?'「ねぇ、こはく」で返事してね':'話しかける',10000)
    }
   }
  }
@@ -83,7 +88,7 @@
   if(activeTopic&&now-activeTopic.asked>45000&&!job)hideTopic()
   if(!friendly()||now-lastTouch<3800||now-lastWave<4000||inQuiet()||!$('subtitle').hidden)return
   if(auto()&&now-lastActivity<75000){
-   const topic=journal.next(now,Number($('daily').value),memory.access())
+   const topic=dueTopic(now)
    if(topic){speakFirst(topic);return}
   }
   if(now>=idleAt&&canMove()&&!livePose.busy()){
@@ -104,7 +109,7 @@
  }
  $('laterDay').onclick=()=>finishTopic(true)
  $('endDay').onclick=()=>finishTopic(false)
- for(const id of ['autoDiary','readFirst','playful','waveBack']){
+ for(const id of ['autoDiary','readFirst','offerThread','playful','waveBack']){
   const input=$(id)
   input.checked=prefs[id]==='yes'||(id==='playful'&&prefs[id]===undefined)
   input.onchange=()=>{
@@ -117,7 +122,7 @@
  }
  function modes(){
   $('daily').disabled=!auto()
-  $('readFirst').disabled=!auto()||$('daily').value==='0'
+  $('offerThread').disabled=$('readFirst').disabled=!auto()||$('daily').value==='0'
   label('restDay',journal.db.rest>Date.now()?'声かけを再開':'今日はおやすみ')
  }
  $('daily').value=['0','1','2'].includes(prefs.daily)?prefs.daily:'0'

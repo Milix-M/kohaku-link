@@ -30,7 +30,8 @@ def exercise(browser, mobile):
         }""")
     page.add_init_script("""{
       const D=Date
-      const diff=+new D(2026,11,15,14)-D.now()
+      let diff=+new D(2026,11,15,14)-D.now()
+      window.advance=ms=>{diff+=ms}
       window.Date=class extends D {
         constructor(...a){ if(a.length)super(...a);else super(D.now()+diff) }
         static now(){return D.now()+diff}
@@ -115,6 +116,12 @@ def exercise(browser, mobile):
     send('ギターの振り返り','好きな曲')
     send('なんで知ってるの？','参照')
     assert len(asks)==1
+    click('#moodButton')
+    click('[data-section=review]')
+    click('#weekDays button[aria-current=date]')
+    assert 'サビ' in page.inner_text('#dayNotes') and 'リサイタル' not in page.inner_text('#dayNotes')
+    assert page.evaluate('diary.scrollWidth<=diary.clientWidth')
+    click('#closeDiary')
     send('手帳のことどう思う？','頑張った')
     assert 'リサイタル' not in asks[-1]['facts']
     assert not evaluate('callMemory()')
@@ -151,6 +158,12 @@ def exercise(browser, mobile):
         click('#archiveRestore')
     wait("!!window.kohakuModel && greeting.innerText.includes('ナツ')")
     send('ギターの続きは？','サビ')
+    page.fill('#hubText','散歩のことを忘れて')
+    click('#hubSend')
+    page.wait_for_selector('#proposal')
+    assert '散歩' in page.inner_text('#proposalText')
+    click('#proposalAdd')
+    assert '散歩' not in evaluate('localStorage.kohakuJournal2')
     settings()
     if not page.is_visible('#archiveDelete'):
         click('#archiveOptions summary')
@@ -158,6 +171,25 @@ def exercise(browser, mobile):
     page.wait_for_selector('#archiveRecovery')
     assert archives[-1]['op']=='remove'
     assert '散歩が好き' in evaluate('localStorage.kohakuAssistant1')
+    click('#presenceDetails summary')
+    page.select_option('#daily','1')
+    page.check('#offerThread')
+    click('#closeDiary')
+    # Advance into tomorrow without hardware events. Then simulate a return.
+    page.wait_for_timeout(200)
+    evaluate("if(inputDevices.cam.stream)device('cam')")
+    wait("!inputDevices.cam.stream && !inputDevices.cam.pending")
+    evaluate('advance(24*3600*1000);subtitle.hidden=true')
+    page.wait_for_timeout(750)
+    assert evaluate('subtitle.hidden'),page.inner_text('#subtitle')
+    evaluate('hubMotion(0.3)')
+    wait("!subtitle.hidden&&subtitle.innerText.includes('昨日、続き')")
+    assert 'サビ' not in page.inner_text('#subtitle')
+    send('うん','サビ')
+    assert len(asks)==3
+    evaluate('advance(24*3600*1000);subtitle.hidden=true;hubMotion(0.3)')
+    page.wait_for_timeout(750)
+    assert evaluate('subtitle.hidden'),page.inner_text('#subtitle')
     assert not errors,errors
     print('mobile' if mobile else 'desktop','memory, permissions, reload, encrypted backup, wipe, restore, delete PASS')
     page.close()

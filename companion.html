@@ -23,6 +23,10 @@
  </section>
  <section id="review" hidden>
   <div class="journalIntro"><b id="reviewTitle"></b><p id="reviewLead"></p></div>
+  <div id="reviewCalendar" hidden>
+   <div class="weekNav"><button id="weekBefore" aria-label="前の週">‹</button><strong id="rangeName"></strong><button id="weekAfter" aria-label="次の週">›</button></div>
+   <div id="weekDays"></div><div id="dayNotes"></div>
+  </div>
   <div id="timeline"></div>
  </section>
  <section id="work" hidden>
@@ -57,6 +61,8 @@
   <details id="presenceDetails"><summary>声かけと待機中のしぐさ</summary>
   <label>話の続きを聞く頻度<select id="daily"><option value="0">自分からは聞かない</option><option value="1">1日1回まで</option><option value="2">1日2回まで</option></select></label>
   <p>朝8時から夜10時まで、端末の操作やカメラで動きを検知したとき。本人の識別はできません。周りの人にも話題が聞こえる場合があります。</p>
+  <label><input type="checkbox" id="offerThread">翌日以降に、残した「続き」に誘ってほしい</label>
+  <p>自動記録と声かけ頻度をオンにすると、1週間以内の「続き」について内容を伏せて一度だけ尋ねます。合図の後に「うん」で再開、「また明日」で延期できます。</p>
   <label><input type="checkbox" id="readFirst">声かけも Irodori で読む</label>
   <label><input type="checkbox" id="playful">気分に合わせた待機中のしぐさ</label>
   <label><input type="checkbox" id="waveBack">左右に手を振る動きに反応する</label>

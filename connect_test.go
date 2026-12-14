@@ -48,6 +48,9 @@ func TestLocalBridge(t *testing.T) {
 		if json.Unmarshal([]byte(r.FormValue("session")), &config) != nil || config["model"] != "gpt-realtime-2.1-mini" || config["type"] != "realtime" || !strings.Contains(r.FormValue("session"), "shimmer") {
 			t.Fatal("config")
 		}
+		if strings.Contains(config["instructions"].(string), "ナツ") != (cfg["facts"] != "") {
+			t.Fatal("unexpected realtime memory scope")
+		}
 		if len(config["tools"].([]any)) != 1 {
 			t.Fatal("tool enabled on legacy client")
 		}
@@ -61,11 +64,21 @@ func TestLocalBridge(t *testing.T) {
 		return &http.Response{StatusCode: 201, Body: io.NopCloser(strings.NewReader("v=0\r\nanswer"))}, nil
 	})
 	for _, pace = range []string{"fast", "natural", "relaxed"} {
+		if pace == "natural" {
+			cfg["facts"] = `{"profile":{"name":"ナツ"}}`
+		} else {
+			delete(cfg, "facts")
+		}
 		cfg["pace"] = pace
 		if post("connect", origin, cfg, 200) != "v=0\r\nanswer" {
 			t.Fatal("response")
 		}
 	}
+	cfg["facts"] = "invalid"
+	post("connect", origin, cfg, 400)
+	cfg["facts"] = strings.Repeat(" ", 15001) + "{}"
+	post("connect", origin, cfg, 400)
+	delete(cfg, "facts")
 	post("forget", origin, cfg, 204)
 	post("connect", origin, cfg, 410)
 }

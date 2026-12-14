@@ -13,6 +13,48 @@ servers:
 security:
   - wanToken: []
 paths:
+  /v1/memory/archive:
+    post:
+      operationId: memoryArchive
+      summary: 端末で暗号化済みの手帳を一世代保管
+      description: |
+        通話許可や OpenAI のキーは不要。WAN トークンによる認証は常に必要です。
+        本文は最大 3 MiB。token は復元キーの生の32バイトを SHA-256 にかけた16進文字列です。
+        復元キーはサーバーに送りません。get は revision と sealed を返します。
+        put の初回だけ revision は空文字です。以後の put と remove には直前の revision が必要です。
+        put は新しい revision、remove は空の JSON オブジェクトを返します。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [op, token]
+              properties:
+                op: {type: string, enum: [get, put, remove]}
+                token: {type: string, pattern: '^[0-9a-f]{64}$'}
+                revision: {type: string, pattern: '^([0-9a-f]{64})?$'}
+                sealed:
+                  type: string
+                  format: byte
+                  description: |
+                    put 時のみ指定。IV 12バイト、AES-256-GCM 暗号文、認証タグ16バイトの順で連結した最大 2 MiB の Base64。
+                    復元キーは32バイト、追加認証データは UTF-8 の kohaku-journal-v2 です。
+      responses:
+        '200':
+          description: 保管先の最新の状態。revision は sealed の Base64 デコード後の SHA-256。
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  revision: {type: string, pattern: '^[0-9a-f]{64}$'}
+                  sealed: {type: string, format: byte}
+        '404': {description: 対応する手帳がありません。}
+        '409': {description: 更新が競合しました。上書きを中止します。}
+        '507': {description: 保存できません。ディスクと保存数の上限を確認してください。}
+        default: {$ref: '#/components/responses/Error'}
   /v1/assistant/transcribe:
     post:
       operationId: transcribeOneTurn

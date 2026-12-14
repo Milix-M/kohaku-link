@@ -429,7 +429,7 @@ const heartShape=new Path2D('M0 19C-44-10-10-34 0-16C10-34 44-10 0 19Z')
 const starShape=new Path2D('M0-28Q4-4 23 0Q4 4 0 28Q-4 4-23 0Q-4-4 0-28')
 
 Object.assign(voices,@@web/more-room-clips.json@@)
-// A procedurally painted twilight lake. Redraw only on changes of light.
+// Load the next bundled room illustration only when the light changes.
 const landscapes={day:'@@day.webp@@',sunset:'@@sunset.webp@@',night:'@@night.webp@@'}
 function windowScene(phase){
  bodyRoom.dataset.light=phase
