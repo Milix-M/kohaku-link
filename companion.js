@@ -4,7 +4,7 @@
  let researchTask=null,reports=[],pendingReport=false,section='days'
  try{reports=JSON.parse(prefs.kohakuReports||'[]')}catch{}
  const auto=()=>$('autoDiary').checked
- const friendly=()=>visible()&&!job&&!listen&&!speaking&&!preparing&&!busy&&!listening&&!demo&&!window.voiceBusy&&!$('hubText').value&&!$('hubText').matches(':focus')
+ const friendly=()=>visible()&&!job&&!listen&&!speaking&&!preparing&&!demo&&!window.voiceBusy&&!$('hubText').value&&!$('hubText').matches(':focus')
  const notice=t=>label('diaryStatus',t)
  const el=(tag,t)=>{const n=document.createElement(tag);n.textContent=t;return n}
  const button=(parent,name,fn)=>{
@@ -118,7 +118,7 @@
   journal.save();modes()
  }
  $('wipeDay').onclick=()=>{
-  if(!confirm('手帳の思い出をすべて消しますか？ 同期先には次回の同期で反映されます。通常の記憶と会話履歴は「記憶」から消せます。'))return
+  if(!confirm('手帳の思い出をすべて消しますか？通常の記憶と会話履歴は「記憶」から消せます。'))return
   for(const e of [...journal.db.entries])journal.remove(e.id)
   journal.db.since=0;journal.save();hideTopic();notice('思い出を消去しました。')
  }
@@ -260,53 +260,5 @@
   $('photoAsk').close()
   if(picture&&cloudOK()){$('hubText').value='';run(line,null,picture)}
  }
- // The server sees a capability and ciphertext, never the AES key.
- const keyField=$('shareKey')
- const asHex=bytes=>Array.from(bytes,x=>x.toString(16).padStart(2,'0')).join('')
- function asBase64(bytes){
-  let text=''
-  for(let i=0;i<bytes.length;i+=8192)text+=String.fromCharCode(...bytes.subarray(i,i+8192))
-  return btoa(text)
- }
- $('newKey').onclick=()=>{
-  keyField.value=asHex(crypto.getRandomValues(new Uint8Array(16)))
-  keyField.type='text';keyField.select();label('seeKey','隠す')
-  notice('閉じる前にコードを控え、同期を押してください。')
- }
- $('seeKey').onclick=()=>{
-  keyField.type=keyField.type==='password'?'text':'password'
-  label('seeKey',keyField.type==='password'?'表示':'隠す')
- }
- diary.addEventListener('close',()=>{
-  keyField.value='';keyField.type='password';label('seeKey','表示')
-  $('shareDiary').open=false;activity()
- })
- $('syncNow').onclick=async()=>{
-  const code=keyField.value.trim().toLowerCase()
-  if(!/^[a-f0-9]{32}$/.test(code))return notice('共有コードは32文字です。')
-  $('syncNow').disabled=true
-  try{
-   const secret=Uint8Array.from(code.match(/../g),x=>parseInt(x,16))
-   const box=asHex(new Uint8Array(await crypto.subtle.digest('SHA-256',secret)))
-   const key=await crypto.subtle.importKey('raw',secret,'AES-GCM',false,['encrypt','decrypt'])
-   const remote=JSON.parse(await apiPost('journal',{box}))
-   if(!Number.isSafeInteger(remote.Revision))throw Error()
-   let snap={entries:[],tombstones:[]}
-   if(remote.Blob){
-    const b=Uint8Array.from(atob(remote.Blob),c=>c.charCodeAt(0))
-    const json=await crypto.subtle.decrypt({name:'AES-GCM',iv:b.slice(0,12)},key,b.slice(12))
-    snap=JSON.parse(new TextDecoder().decode(json))
-   }
-   const merged=journal.merge(snap)
-   const iv=crypto.getRandomValues(new Uint8Array(12))
-   const data=new TextEncoder().encode(JSON.stringify(merged))
-   const enc=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,data)
-   const bytes=new Uint8Array(12+enc.byteLength);bytes.set(iv);bytes.set(new Uint8Array(enc),12)
-   const result=JSON.parse(await apiPost('journal',{box,revision:remote.Revision,blob:asBase64(bytes)}))
-   if(result.Revision!==remote.Revision+1)throw Error()
-   Object.assign(journal.db,journal.merge(merged));journal.save()
-   memories();notice('同期しました。思い出 '+journal.db.entries.length+'件')
-  }catch{notice('同期できませんでした。接続先を確認してから、もう一度お試しください。')}
-  finally{$('syncNow').disabled=false}
- }
+ diary.addEventListener('close',activity)
  modes();paintDiary()

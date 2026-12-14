@@ -2,19 +2,22 @@ from pathlib import Path as P
 import io, tarfile, zipfile
 dest=P('dist')
 winlink=P('link-guide.txt').read_text().split('■ 必要なもの')[1].split('＝＝＝＝')[0]
-winlink=winlink.replace('Kohaku-Link.', 'Kohaku-Link-1.12.4.').replace('PC で合成する文章を入力','サーバーで合成する文章を入力')
-desk=P('docs/windows-guide.txt').read_text().replace('こはく Smooth','こはく Link 1.12.4').replace('Kohaku-Smooth.exe','Kohaku-Link-1.12.4.exe').replace('字幕が先に表示されます。','字幕の初期設定は「合成完了後」です。')
+winlink=winlink.replace('Kohaku-Link.', 'Kohaku-Link-1.12.5.').replace('PC で合成する文章を入力','サーバーで合成する文章を入力')
+desk=P('docs/windows-guide.txt').read_text().replace('こはく Smooth','こはく Link 1.12.5').replace('Kohaku-Smooth.exe','Kohaku-Link-1.12.5.exe').replace('字幕が先に表示されます。','字幕の初期設定は「合成完了後」です。')
 desk=desk.replace("再生を予約するまでの秒数","再生予約と合成完了までの秒数")
 desk=desk.replace('高速（2ステップ）','高速（2ステップ・推奨）').replace('最速（1ステップ）','最速（1ステップ・音質低下）')
 winlink=winlink.replace('最速（1ステップ）','高速（2ステップ・推奨）')
 P('guide.txt').write_text(P('update-guide.txt').read_text()+'\n\n'+P('linux/WAN.txt').read_text()+'\n\n'+P('linux/README.txt').read_text()+'\n\n■ Windows を Android の接続先にする場合\n'+winlink+'\n＝＝＝＝ Windows 単体で使う場合 ＝＝＝＝\n'+desk)
 exec(P('pack.py').read_text())
-with zipfile.ZipFile(dest/'Kohaku-Link-1.12.4.apk') as apk:
+with zipfile.ZipFile(dest/'Kohaku-Link-1.12.5.apk') as apk:
     mobile=apk.read('assets/room.html')
     assert b'KOH2' in apk.read('assets/pair.html') and apk.read('assets/pair.html')==P('android/assets/pair.html').read_bytes()
     assert mobile==P('android/assets/room.html').read_bytes()
     assert b'id="rotation"' in mobile
     for page in (mobile,P('talk.html.built').read_bytes()):
+        assert all(key not in page for key in (b'id="toDesk"',b'id="clapSwitch"',b'id="shareDiary"',b'id="syncNow"'))
+        assert b'const roomWeather=' in page and b'forecast_days:3' in page and b'id="outlook"' in page
+        assert page.count(b'data:font/woff2;base64,')>=2
         assert b'id="liveInputs"' not in page and b'id="localState"' not in page
         assert b'id="hubTrain"' not in page and b'id="enroll"' not in page
         assert b'const wakeWeights=' + P('wake-weights.json').read_bytes().strip() in page
@@ -26,7 +29,7 @@ with zipfile.ZipFile(dest/'Kohaku-Link-1.12.4.apk') as apk:
         assert b'next_gesture' in page and b'avatarVersion:2' in page and b'id="poseDemo"' in page and b'id="motionStyle"' in page
         assert b'move_live2d' in page and b'id="aiMotion"' in page and b'livePose.mix(' in page
         assert b'id="replyProgress"' in page and b'function readSpeechFrames' in page and b'id="captionMode"' in page and b'function updateSubtitles' in page
-archive=dest/'Kohaku-Server-1.12.4-linux-x86_64.tar.gz'
+archive=dest/'Kohaku-Server-1.12.5-linux-x86_64.tar.gz'
 files={n:P('linux',n).read_bytes() for n in ('README.txt','kohaku-link.service','WAN.txt','kohaku-wan.service','Caddyfile.example','openapi.yaml')}
 files['kohaku-server']=P('linux/dist/kohaku-server').read_bytes()
 with zipfile.ZipFile('linux/engine.zip') as z:
@@ -35,7 +38,7 @@ with zipfile.ZipFile('linux/engine.zip') as z:
             files['licenses/'+n]=z.read(n)
 with tarfile.open(archive,'w:gz') as t:
     for name,data in files.items():
-        info=tarfile.TarInfo('kohaku-server-1.12.4/'+name)
+        info=tarfile.TarInfo('kohaku-server-1.12.5/'+name)
         info.mode=0o755 if name=='kohaku-server' else 0o644
         info.size=len(data)
         t.addfile(info,io.BytesIO(data))
@@ -47,4 +50,4 @@ with tarfile.open(archive) as t:
 print(archive,archive.stat().st_size)
 
 for name in ['WAN.txt','openapi.yaml']:
-    (dest/('Kohaku-Server-1.12.4-'+name)).write_bytes(files[name])
+    (dest/('Kohaku-Server-1.12.5-'+name)).write_bytes(files[name])

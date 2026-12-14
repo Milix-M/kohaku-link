@@ -2,10 +2,14 @@
 // overlap. The standby detector can only transition to a fresh local capture.
 ;(()=>{
  const store=hubStore(prefs),body=document.body
+ window.roomReminder=()=>{
+  const a=store.state.alerts.find(x=>x.kind!=='timer'&&x.at>Date.now())
+  return a?{stamp:stamp(new Date(a.at)),body:a.label}:null
+ }
  let turnsLeft=0
  let page='alerts',job=null,source=null,node=null,stream=null,openingWake=false,listen=null,sequence=0
  let alertItem=null,ringTimer=0,ignoreUntil=0,reader=null,lastTip='',tipUntil=0
- const enabled=()=>roomMode&&phase==='off'&&body.classList.contains('hubHome')
+ const enabled=()=>phase==='off'&&body.classList.contains('hubHome')
  const visible=()=>enabled()&&!document.hidden&&!document.querySelector('dialog[open]')
  const cloudOK=()=>$('hubCloud').checked&&useStored()
  const wakeOK=()=>$('hubWake').checked
@@ -209,7 +213,7 @@
     work.openMenu=line;return
    }
    hideTopic()
-   let text=picture?null:store.local(line,{weather:sky,plans:data?.plan||[]})
+   let text=picture?null:store.local(line,{...roomWeather.summary(),plans:data?.plan||[]})
    if(text===null){
     if(!cloudOK()&&auto()&&journal.guess(line,Date.now())&&!journal.sensitive(line)){
      const entry=learnFrom(line,{})
@@ -395,7 +399,7 @@
   $('hubText').value='';run(q,null)
  }
  $('hubText').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)$('hubSend').click()}
- for(const id of ['devices','toDesk'])$(id)?.addEventListener('click',()=>{if(enabled())stopTurn()},true)
+ $('devices').addEventListener('click',()=>{if(enabled())stopTurn()},true)
  document.addEventListener('visibilitychange',()=>{if(document.hidden&&enabled())stopTurn()})
  window.addEventListener('pagehide',stopTurn)
  const ring=$('hubRing')
@@ -414,7 +418,7 @@
  $('snooze').onclick=()=>dismiss(true)
  ring.oncancel=e=>{e.preventDefault();dismiss(false)}
  function alarms(){
-  if(document.hidden||!roomMode||alertItem)return
+  if(document.hidden||alertItem)return
   const first=store.state.alerts[0]
   if(!first||first.at>Date.now())return
   if(enabled())stopTurn()

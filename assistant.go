@@ -17,9 +17,6 @@ import (
 const maxMicRequest = 1100000
 
 func voiceLimit(path string) int64 {
-	if path == "/journal" {
-		return 250000
-	}
 	if path == "/ask" {
 		return 460000
 	}

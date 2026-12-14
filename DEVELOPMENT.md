@@ -104,7 +104,7 @@ assistant.go が音声を WAV に変換して OpenAI に送る。文字化の後
 bash release.sh がアプリとサーバーをビルドする。これらはローカルのブラウザーテストで OpenAI の応答は模擬する。
 
 ## 1.12
-手帳の時刻判定・選択・統合と手振り推定は companion-core.js、常駐画面への組込みは companion.js と build.py にあります。node companion.test.js でテストできます。companion.go は同期と出典付き検索、assistant.go は写真と記憶候補を扱います。手帳にサーバー側の定期実行処理はありません。
+手帳の時刻判定・選択と手振り推定は companion-core.js、常駐画面への組込みは companion.js と build.py にあります。node companion.test.js でテストできます。companion.go は画像の検証と出典付き検索、assistant.go は写真と記憶候補を扱います。手帳にサーバー側の定期実行処理はありません。
 
 ## 登録なしの呼びかけ判定
 
@@ -113,3 +113,5 @@ Windows と Android の常駐画面、通話の「声で呼ぶ」、無料テス
 wake-weights.json は Irodori-TTS v5 Small MF と HTS Voice “Mei” の合成音声から作成した固定の分類器。呼びかけと他の名前、似た語、日常会話を用い、速度、残響、雑音を変えて学習した。実行時の学習処理や追加ダウンロードはない。13 次元のケプストラムと相対音量を 72 フレームにリサンプルし、1 次元畳み込み 3 層と全結合層で判定する。重みは層ごとの倍率、バイアスと Base64 の符号付き 8 ビット整数。build.py が両クライアントに埋め込む。
 
 node wake.test.js は合成音声のテスト用ファイル（tests/wake、16 kHz モノラル G.711 μ-law）を実際の発話区切りと分類器に通す。wakea と quickb は「ねぇ、こはく」、otherb は「ねえ、ひなた」、shorta は「こはく」のみ。室内での話者差やテレビの誤検出率は別途実機で確認する。
+
+weather.js は端末から直接 Open-Meteo に接続し、現在と3日分の予報を取得します。Android では常駐画面に対してのみおおよその位置情報を要求します。node weather.test.js で権限拒否、地域指定、取得停止を検証します。

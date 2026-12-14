@@ -153,7 +153,7 @@ func dispatchLink(w http.ResponseWriter, r *http.Request, b []byte, calls bool) 
 	case "/iro/say":
 	case "/register":
 		b = []byte(`{"saved":true}`)
-	case "/refresh", "/forget", "/connect", "/ask", "/explore", "/journal", "/transcribe":
+	case "/refresh", "/forget", "/connect", "/ask", "/explore", "/transcribe":
 	default:
 		http.NotFound(w, r)
 		return
@@ -167,7 +167,7 @@ func dispatchLink(w http.ResponseWriter, r *http.Request, b []byte, calls bool) 
 		iroRequest(w, r)
 		return
 	}
-	if !calls && path != "/journal" {
+	if !calls {
 		http.Error(w, "calls disabled", 403)
 		return
 	}

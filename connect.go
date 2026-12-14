@@ -82,10 +82,6 @@ func voiceRequest(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "denied", 403)
 		return
 	}
-	if r.URL.Path == "/journal" {
-		journalAPI(w, r)
-		return
-	}
 	var data struct {
 		Learn                           bool
 		Picture                         []byte

@@ -1,4 +1,4 @@
-#keyEntry,#panelEntry,.keyTools,#panelRemove,#homeRemove,#fullRoom,#toDesk,#homeStored,#panelStored,.synthOnly #confirmCall,.synthOnly #quickStart,#sparks,#glints{display:none!important}
+#keyEntry,#panelEntry,.keyTools,#panelRemove,#homeRemove,#fullRoom,#homeStored,#panelStored,.synthOnly #confirmCall,.synthOnly #quickStart,#sparks,#glints{display:none!important}
 #pcBadge{color:#b6eada;font-size:12px;margin:5px 0}
 body:not(.synthOnly) #pcBadge{display:none}
 #sayRow:not([hidden]){display:flex;align-items:center;gap:6px;margin-top:7px}

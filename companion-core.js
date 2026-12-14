@@ -1,8 +1,8 @@
 // Journal entries never contain media or executable actions.
 function companionJournal(storage){
  const key='kohakuJournal1'
- let db={entries:[],tombstones:[],feeling:'穏やか',since:0,rest:0,days:[],last:0}
- try{Object.assign(db,JSON.parse(storage[key]||'{}'))}catch{}
+ let db={entries:[],feeling:'穏やか',since:0,rest:0,days:[],last:0}
+ try{Object.assign(db,JSON.parse(storage[key]||'{}'));delete db.tombstones}catch{}
  const save=()=>{storage[key]=JSON.stringify(db)}
  const feelings=['穏やか','わくわく','気になる','寄り添う','ほっとした']
  const kinds=['出来事','好み','目標','日課','人間関係']
@@ -16,7 +16,7 @@ function companionJournal(storage){
  function remove(id){
   if(!db.entries.some(x=>x.id===id))return
   db.entries=db.entries.filter(x=>x.id!==id)
-  db.tombstones=[id,...db.tombstones].slice(0,600);save()
+  save()
  }
  function put(item,now=Date.now()){
   const note=clean(item.note,100),question=clean(item.question,84)
@@ -76,18 +76,7 @@ function companionJournal(storage){
   db.days=[...db.days.slice(-6),localDay(now)]
   db.feeling='気になる';db.since=now;save()
  }
- function merge(remote){
-  if(!Array.isArray(remote.entries)||!Array.isArray(remote.tombstones))throw Error('invalid')
-  const validID=s=>typeof s==='string'&&/^[a-f0-9-]{36}$/.test(s)
-  const tombstones=[...new Set([...db.tombstones,...remote.tombstones.filter(validID)])].slice(0,600)
-  const entries=new Map()
-  for(const e of [...db.entries,...remote.entries]){
-   if(!e||!validID(e.id)||tombstones.includes(e.id)||!kinds.includes(e.kind)||!e.note||['updated','due','at','asked'].some(k=>!Number.isSafeInteger(e[k]))||entries.get(e.id)?.updated>=e.updated)continue
-   entries.set(e.id,{id:e.id,note:clean(e.note,100),question:clean(e.question,84),kind:e.kind,at:e.at,due:e.due,asked:e.asked,updated:e.updated})
-  }
-  return {entries:[...entries.values()].sort((a,b)=>b.at-a.at).slice(0,max),tombstones}
- }
- return {db,save,learn,mood,context,put,guess,remove,next,asked,merge,future,sensitive,clean}
+ return {db,save,learn,mood,context,put,guess,remove,next,asked,future,sensitive,clean}
 }
 function waveDetector(){
  let last=0,x=0,dir=0,count=0,sleep=0

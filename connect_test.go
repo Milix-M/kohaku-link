@@ -228,18 +228,7 @@ func TestCompanion(t *testing.T) {
 		}
 		return w.Body.String()
 	}
-	box := strings.Repeat("a", 64)
-	blob := strings.Repeat("A", 48)
-	post("/journal", map[string]string{"box": "../"}, 400)
-	post("/journal", map[string]string{"box": box, "blob": "!"}, 400)
-	q := map[string]any{"box": box, "revision": 0, "blob": blob}
-	if !strings.Contains(post("/journal", q, 200), `"Revision":1`) {
-		t.Fatal("revision")
-	}
-	post("/journal", q, 409)
-	if !strings.Contains(post("/journal", map[string]string{"box": box}, 200), blob) {
-		t.Fatal("read")
-	}
+	post("/journal", map[string]string{}, 404)
 	id := post("/register", map[string]string{"key": "sk-local-mocked-ai-only"}, 200)
 	client.Transport = Round(func(r *http.Request) (*http.Response, error) {
 		b, _ := io.ReadAll(r.Body)

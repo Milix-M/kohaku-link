@@ -2,95 +2,14 @@ package main
 
 import (
 	"bytes"
-	"encoding/base64"
-	"encoding/hex"
 	"encoding/json"
 	"image/jpeg"
 	"io"
 	"net/http"
 	"net/url"
-	"os"
-	"path/filepath"
-	"sync"
 	"time"
 )
 
-// Client-encrypted, revisioned snapshots. Both local and paired clients
-// must know the capability derived from the journal key.
-var journalMu sync.Mutex
-
-type snapshot struct {
-	Revision int64
-	Blob     string
-}
-
-func journalAPI(w http.ResponseWriter, r *http.Request) {
-	var q struct {
-		Box      string
-		Revision int64
-		Blob     string
-	}
-	if json.NewDecoder(http.MaxBytesReader(w, r.Body, voiceLimit("/journal"))).Decode(&q) != nil || len(q.Box) != 64 {
-		http.Error(w, "request", 400)
-		return
-	}
-	if _, e := hex.DecodeString(q.Box); e != nil {
-		http.Error(w, "box", 400)
-		return
-	}
-	if len(q.Blob) > 0 {
-		data, e := base64.StdEncoding.DecodeString(q.Blob)
-		if e != nil || len(data) < 28 || len(data) > 180000 {
-			http.Error(w, "size", 400)
-			return
-		}
-	}
-	journalMu.Lock()
-	defer journalMu.Unlock()
-	root, e := os.UserConfigDir()
-	if e != nil {
-		http.Error(w, "profile", 500)
-		return
-	}
-	dir := filepath.Join(root, "kohaku-link", "journals")
-	name := filepath.Join(dir, q.Box+".json")
-	var current snapshot
-	b, e := os.ReadFile(name)
-	if e == nil {
-		if json.Unmarshal(b, &current) != nil {
-			http.Error(w, "journal", 500)
-			return
-		}
-	} else if !os.IsNotExist(e) {
-		http.Error(w, "journal", 500)
-		return
-	}
-	if q.Blob != "" {
-		if q.Revision != current.Revision {
-			http.Error(w, "revision", 409)
-			return
-		}
-		if os.MkdirAll(dir, 0700) != nil {
-			http.Error(w, "folder", 500)
-			return
-		}
-		f, e := os.CreateTemp(dir, ".journal-")
-		if e != nil {
-			http.Error(w, "write", 500)
-			return
-		}
-		defer os.Remove(f.Name())
-		current = snapshot{current.Revision + 1, q.Blob}
-		e = json.NewEncoder(f).Encode(current)
-		if f.Close() != nil || e != nil || os.Rename(f.Name(), name) != nil {
-			http.Error(w, "write", 500)
-			return
-		}
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Cache-Control", "no-store")
-	json.NewEncoder(w).Encode(current)
-}
 func checkPicture(b []byte) bool {
 	if len(b) > 300000 {
 		return false

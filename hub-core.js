@@ -43,7 +43,7 @@ function hubStore(storage){
   if(!entries.length)return days[day]+'はこのあとの予定はないよ。'
   return days[day]+'は'+entries.slice(0,4).map(x=>when(x.at).split(' ').pop()+'に'+x.label).join('、')+'。'+(entries.length>4?'ほか'+(entries.length-4)+'件だよ。':'')
  }
- function local(raw,{now=Date.now(),plans=[],weather=''}={}){
+ function local(raw,{now=Date.now(),plans=[],weather='',forecasts=[]}={}){
   const q=raw.normalize('NFKC').trim().replace(/^(?:ね[えぇー][、, ]*)?こはく[、, ]*/,'').replace(/[。?!、\s]+$/,'')
   const t=q.replace(/[、,\s]/g,'').replace(/タイマー?を?セットして$/,'タイマー')
   const today=new Date(now)
@@ -51,7 +51,11 @@ function hubStore(storage){
   if(/^(今|いま)?(は)?(何時|時間を教えて|時刻)$/.test(t))return '今は'+today.getHours()+'時'+today.getMinutes()+'分だよ。'
   if(/^(今日は)?(何日|何曜日|日付)$/.test(t))return today.toLocaleDateString('ja-JP',{month:'long',day:'numeric',weekday:'long'})+'だよ。'
   const skyText=weather.includes('℃')?weather+'。':'今は天気を取得できていないよ。'
-  if(/^(今|今日|現在)?の?天気(は|を教えて|どう)?$/.test(t))return skyText
+  if(m=t.match(/^(今日|明日|あした|明後日|あさって)?の?(?:天気(?:予報)?|予報|降水確率|最高気温|最低気温)(?:は|を?教えて|は?どう|は?どんな感じ)?$/)){
+   const day=[undefined,'今日'].includes(m[1])?0:/明日$|^あした$/.test(m[1])?1:2
+   return forecasts[day]||(!day?skyText:'今は天気予報を取得できていないよ。')
+  }
+  if(/^(今|現在)の?天気(は|を?教えて|どう)?$/.test(t))return skyText
   if(/^(おはよう|朝のまとめ|今日のまとめ|今日の予定と天気|今日の天気と予定)$/.test(t))return (t==='おはよう'?'おはよう！ ':'')+skyText+brief(0,plans,now)+(state.todos.length?'やることは'+state.todos.length+'件だよ。':'')
   if(m=t.match(/^(今日|明日|明後日)?の?(?:予定|スケジュール)(?:は|を教えて|教えて)?$/))return brief(Math.max(0,days.indexOf(m[1])),plans,now)
   if(/^(?:あと何分|タイマーの?残り|タイマーは|タイマーあとどれくらい)$/.test(t)){

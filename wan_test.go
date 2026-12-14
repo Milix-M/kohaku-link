@@ -79,7 +79,7 @@ func TestPublicAPI(t *testing.T) {
 	check("POST", "/v1/assistant/ask", "{}", 403)
 	check("POST", "/v1/assistant/transcribe", "{}", 403)
 	check("POST", "/v1/assistant/explore", "{}", 403)
-	check("POST", "/v1/assistant/journal", "{}", 400)
+	check("POST", "/v1/assistant/journal", "{}", 404)
 	api.calls = true
 	check("POST", "/v1/assistant/explore", "{}", 410)
 	check("POST", "/v1/assistant/ask", "{}", 410)

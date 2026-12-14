@@ -13,7 +13,7 @@ $('voiceAction').onclick=()=>{
  if(job||listen){$('hubMic').click();return}
  if(wakeOK()&&(!readyStream||context?.state!=='running')){
   unlock()
-  if(!readyStream){shut('clap');prepareMic()}
+  if(!readyStream){prepareMic()}
   return
  }
  if(wakeOK()||!cloudOK())openBook('settings')
@@ -28,15 +28,18 @@ document.addEventListener('keydown',e=>{
  else if(e.key.toLowerCase()==='s'&&!job&&!listen)openBook('settings')
  else if(e.code==='Space'&&!e.target.closest('button,a')){e.preventDefault();$('hubMic').click()}
 })
-// Only re-arm an already enabled wake detector on return to the Android room.
+// Restore the microphone and camera that were active before Android paused the room.
 // Never resume a call, an unfinished recording, or a disabled microphone.
-let resumeWake=false
+let resumeWake=false,resumeCamera=false
 window.pauseAssistant=()=>{
- resumeWake=!!(enabled()&&wakeOK()&&readyStream)
+ resumeCamera=!!(inputDevices.cam.pending||inputDevices.cam.stream)
+ resumeWake=!!(enabled()&&(readyStream||opening))
  stopTurn();cancelProbe();shutAll()
 }
 window.resumeAssistant=()=>{
- if(resumeWake&&enabled()&&wakeOK())prepareMic()
+ if(resumeCamera)device('cam',true)
+ resumeCamera=false
+ if(resumeWake&&enabled())prepareMic()
  resumeWake=false
 }
 function cancelProbe(){

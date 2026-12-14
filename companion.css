@@ -19,7 +19,7 @@
 :is(#diary,#photoAsk) .hubHead button{font-size:22px;padding:0;border-radius:50%;width:34px;height:34px}
 .diaryTabs,.diaryActions{display:flex;gap:6px;align-items:center;margin:10px 0}
 .diaryTabs button,.diaryActions button{flex:1}
-#diary .diaryTabs button[aria-pressed=true],#diary #researchStart,#diary #syncNow,#photoAsk #sendPhoto{background:#58416e;color:white}
+#diary .diaryTabs button[aria-pressed=true],#diary #researchStart,#photoAsk #sendPhoto{background:#58416e;color:white}
 #diary .journalIntro{background:linear-gradient(130deg,#282644,#514269);border-radius:17px;padding:16px;color:white;margin-top:14px}
 #diary .journalIntro p{color:#eee4f3}
 #diary .journalIntro b{font-size:17px}
@@ -36,7 +36,7 @@
 #diary summary{cursor:pointer}
 #diary label{display:flex;gap:8px;align-items:center;margin-top:11px;font-weight:600}
 #diary input[type=checkbox]{accent-color:#684884;width:18px;height:18px}
-#diary select,#diary #shareKey,#researchTopic,#photoText,#memories input{background:#fff;border:1px solid #d9cde5;border-radius:10px;padding:10px;font:inherit;min-width:0;width:100%;color:#392e52}
+#diary select,#researchTopic,#photoText,#memories input{background:#fff;border:1px solid #d9cde5;border-radius:10px;padding:10px;font:inherit;min-width:0;width:100%;color:#392e52}
 #diary select{width:auto;margin-left:auto;max-width:57%}
 #stillPhoto{display:block;object-fit:contain;border-radius:15px;max-height:42dvh;width:100%;margin:12px auto;background:#1f1b35}
 #hubBook #openDays{background:#fae5d9;padding:10px;color:#533950;border-radius:12px;width:100%;margin-bottom:10px}

@@ -58,9 +58,9 @@ final class LinkClient {
   }},new SecureRandom());
   factory=tls.getSocketFactory();
  }
- static int limit(String path){return "/transcribe".equals(path)?1100000:"/ask".equals(path)?460000:"/journal".equals(path)?250000:64000;}
+ static int limit(String path){return "/transcribe".equals(path)?1100000:"/ask".equals(path)?460000:64000;}
  static boolean allowed(String path){
-  return Arrays.asList("/hello","/iro/state","/iro/say","/key/status","/register","/ask","/journal","/explore","/transcribe","/connect","/refresh","/forget").contains(path);
+  return Arrays.asList("/hello","/iro/state","/iro/say","/key/status","/register","/ask","/explore","/transcribe","/connect","/refresh","/forget").contains(path);
  }
  static String route(String path)throws IOException{
   switch(path){
@@ -70,7 +70,6 @@ final class LinkClient {
    case "/key/status":return "/v1/realtime/status";
    case "/register":return "/v1/realtime/sessions";
    case "/transcribe":return "/v1/assistant/transcribe";
-   case "/journal":return "/v1/assistant/journal";
    case "/explore":return "/v1/assistant/explore";
    case "/ask":return "/v1/assistant/ask";
    case "/connect":return "/v1/realtime/calls";

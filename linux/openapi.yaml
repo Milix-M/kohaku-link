@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Kohaku Link WAN API
-  version: 1.12.4
+  version: 1.12.5
   description: |
     個人用 HTTPS API。Android 等のネイティブクライアントから利用します。
     全操作で Authorization ヘッダーに Bearer と43文字の WAN トークンを指定します。
@@ -34,34 +34,6 @@ paths:
           content:
             text/plain:
               schema: {type: string}
-        default: {$ref: '#/components/responses/Error'}
-  /v1/assistant/journal:
-    post:
-      operationId: syncJournal
-      summary: 暗号化済み手帳の取得と更新
-      description: 本文は250000バイトまで。box 単独で読み取り、更新時は取得時の revision と新しい blob を添付。通話許可は不要です。
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [box]
-              properties:
-                box: {type: string, pattern: '^[0-9a-f]{64}$', description: 16バイトの共有鍵の SHA-256 を小文字の十六進数で表した値}
-                revision: {type: integer, format: int64, minimum: 0}
-                blob: {type: string, format: byte, description: 12バイトの IV と AES-128-GCM 暗号文と16バイトのタグ。合わせて180000バイトまでを Base64 化}
-      responses:
-        '200':
-          description: 未登録なら Revision は 0 で Blob は空文字
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  Revision: {type: integer, format: int64}
-                  Blob: {type: string, format: byte}
-        '409': {description: 更新の競合。再取得し統合してから再試行してください。}
         default: {$ref: '#/components/responses/Error'}
   /v1/assistant/explore:
     post:

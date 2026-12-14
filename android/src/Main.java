@@ -19,6 +19,9 @@ public class Main extends Activity {
  volatile LinkClient client;
  String device;
  boolean foreground;
+ static final int LOCATION_REQUEST=5;
+ GeolocationPermissions.Callback locationCallback;
+ String locationOrigin;
  static final class Job{
   final LinkClient owner;final String path;final byte[] bytes;final long start=android.os.SystemClock.elapsedRealtime();
   Job(LinkClient l,String p,String b){owner=l;path=p;bytes=b.getBytes(StandardCharsets.UTF_8);}
@@ -109,11 +112,23 @@ public class Main extends Activity {
   frame.setOnApplyWindowInsetsListener((v,i)->{v.setPadding(i.getSystemWindowInsetLeft(),i.getSystemWindowInsetTop(),i.getSystemWindowInsetRight(),i.getSystemWindowInsetBottom());return i;});
   view=new WebView(this);frame.addView(view);setContentView(frame);
   WebSettings s=view.getSettings();s.setJavaScriptEnabled(true);s.setUseWideViewPort(true);s.setSupportZoom(false);s.setDomStorageEnabled(true);
-  s.setAllowFileAccess(false);s.setAllowContentAccess(false);s.setGeolocationEnabled(false);s.setMediaPlaybackRequiresUserGesture(false);
+  s.setAllowFileAccess(false);s.setAllowContentAccess(false);s.setGeolocationEnabled(true);s.setMediaPlaybackRequiresUserGesture(false);
   s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
   view.setBackgroundColor(0xff171730);
   view.addJavascriptInterface(new Bridge(),"Kohaku");
   view.setWebChromeClient(new WebChromeClient(){
+   @Override public void onGeolocationPermissionsShowPrompt(String origin,GeolocationPermissions.Callback callback){
+    if(!foreground||client==null||!(BASE.equals(origin)||BASE.equals(origin+"/"))||
+       !(BASE+"room").equals(view.getUrl())||locationCallback!=null){
+     callback.invoke(origin,false,false);return;
+    }
+    if(checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)==PackageManager.PERMISSION_GRANTED){
+     callback.invoke(origin,true,false);return;
+    }
+    locationCallback=callback;locationOrigin=origin;
+    requestPermissions(new String[]{Manifest.permission.ACCESS_COARSE_LOCATION},LOCATION_REQUEST);
+   }
+   @Override public void onGeolocationPermissionsHidePrompt(){locationCallback=null;locationOrigin=null;}
    @Override public void onPermissionRequest(PermissionRequest req){
     if(!foreground||!(req.getOrigin().toString()+"/").replaceAll("//$","/").equals(BASE)){req.deny();return;}
     List<String> yes=new ArrayList<>();
@@ -146,6 +161,17 @@ public class Main extends Activity {
   applyRotation(getPreferences(MODE_PRIVATE).getString("orientation","auto"));
   view.loadUrl(BASE+"pair");
   if(checkSelfPermission(Manifest.permission.CAMERA)!=0||checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=0)requestPermissions(new String[]{Manifest.permission.CAMERA,Manifest.permission.RECORD_AUDIO},4);
+ }
+ @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] results){
+  super.onRequestPermissionsResult(code,permissions,results);
+  if(code==LOCATION_REQUEST&&locationCallback!=null){
+   GeolocationPermissions.Callback callback=locationCallback;
+   locationCallback=null;
+   boolean granted=results.length>0&&results[0]==PackageManager.PERMISSION_GRANTED&&
+                   client!=null&&(BASE+"room").equals(view.getUrl());
+   callback.invoke(locationOrigin,granted,false);
+   locationOrigin=null;
+  }
  }
  @Override public void onBackPressed(){if(client!=null)leaveRoom();else finish();}
  @Override protected void onPause(){

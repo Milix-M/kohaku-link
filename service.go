@@ -47,7 +47,7 @@ func listen(w http.ResponseWriter, r *http.Request) {
 	case r.Method == "POST" && (r.URL.Path == "/iro/state" || r.URL.Path == "/iro/say"):
 		iroRequest(w, r)
 		return
-	case r.Method == "POST" && (r.URL.Path == "/key/status" || r.URL.Path == "/key/delete" || r.URL.Path == "/key/save" || r.URL.Path == "/register" || r.URL.Path == "/journal" || r.URL.Path == "/explore" || r.URL.Path == "/ask" || r.URL.Path == "/transcribe" || r.URL.Path == "/connect" || r.URL.Path == "/forget" || r.URL.Path == "/refresh"):
+	case r.Method == "POST" && (r.URL.Path == "/key/status" || r.URL.Path == "/key/delete" || r.URL.Path == "/key/save" || r.URL.Path == "/register" || r.URL.Path == "/explore" || r.URL.Path == "/ask" || r.URL.Path == "/transcribe" || r.URL.Path == "/connect" || r.URL.Path == "/forget" || r.URL.Path == "/refresh"):
 		voiceRequest(w, r)
 		return
 	case r.Method == "GET" && r.URL.Path == "/":
@@ -95,7 +95,7 @@ func run() error {
 			conn.SetDeadline(time.Now().Add(2 * time.Second))
 			fmt.Fprintf(conn, "GET / HTTP/1.1\r\nHost: %s\r\nConnection: close\r\n\r\n", addr)
 			buf, _ := io.ReadAll(io.LimitReader(conn, 2048))
-			if bytes.Contains(buf, []byte("こはく | Irodori Link 1.12.4")) {
+			if bytes.Contains(buf, []byte("こはく | Irodori Link 1.12.5")) {
 				return launch(origin)
 			}
 		}

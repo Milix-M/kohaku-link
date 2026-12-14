@@ -105,7 +105,6 @@ function segment(audio){
 }
 $('talkToggle').onclick=()=>{
  if(armed()){kill('呼びかけ待ちを停止しました。');return}
- if(listening||busy)return
  chooseMode('direct')
  $('access').value=$('quickKey').value
  $('quickKey').value='';$('quickAccept').checked=false
@@ -184,7 +183,7 @@ $('arm').onclick=async()=>{
  const key=$('access').value.trim()
  if(keyBusy)return
  if(live&&((!useStored()&&key.length<15)||!$('acceptTalk').checked)){warn('APIキーを入力し、音声の送信と料金の確認にチェックしてください。');return}
- warn('');stop();shut('clap')
+ warn('');stop()
  setPhase('preparing','マイクを準備中');$('access').value=''
  try{
   if(!await openMic())return
@@ -279,7 +278,7 @@ async function beginCall(){
   setPhase('test','テスト成功 · PC内')
   roomLine('はーい！ 呼んだ？',3100)
   const voice=included.includes(chosenVoice())?chosenVoice():'IroA'
-  try{await playSegments('通知',voice+'clap',playback,true)}catch{if(trial===seq){stop();roomLine('音声を再生できませんでした。')}}
+  try{await playSegments('通知',voice+'reply',playback,true)}catch{if(trial===seq){stop();roomLine('音声を再生できませんでした。')}}
   if(trial===seq&&phase==='test')waitAgain()
   return
  }
@@ -498,7 +497,7 @@ function prepareMic(){
  opening=Promise.resolve().then(()=>navigator.mediaDevices.getUserMedia({
    audio:{channelCount:1,echoCancellation:true,noiseSuppression:true,autoGainControl:true},video:false
  })).then(s=>{
-   if(id!==serial||!roomMode){s.getTracks().forEach(t=>t.stop());return null}
+   if(id!==serial){s.getTracks().forEach(t=>t.stop());return null}
    readyStream=s
    s.getAudioTracks()[0].onended=()=>{
     if(readyStream!==s)return
@@ -519,8 +518,7 @@ window.liveDevices=()=>{
  button.disabled=phase!=='off'
  if(opening)button.textContent='取消'
  else if(micFailed)button.textContent='再試行'
- const clap=inputDevices.clap
- const label=mic||opening||clap.stream?'通話を開始':'マイクをオンにして通話'
+ const label=mic||opening?'通話を開始':'マイクをオンにして通話'
  const start=$('quickStart').querySelector('span')
  if(start.textContent!==label)start.textContent=label
 }
@@ -529,11 +527,10 @@ $('micSwitch').onclick=()=>{
  homeNote('')
  $('deviceInfo').textContent=''
  if(readyStream||opening)stopReady()
- else {shut('clap');prepareMic()}
+ else {prepareMic()}
 }
-$('clapSwitch').addEventListener('click',()=>{if(phase==='off')stopReady()},true)
 $('quickStart').onclick=()=>{
- if(phase!=='off'||busy||listening||document.querySelector('dialog[open]'))return
+ if(phase!=='off'||document.querySelector('dialog[open]'))return
  if(isIro()&&iroState!=='ready')return
  const key=$('quickKey').value.trim()
  if(keyBusy)return
@@ -923,7 +920,7 @@ function disconnectClean(c){
 }
 
 setupVoices();chooseMode('direct');readKeyState()
-if(roomMode){prepareMic();device('cam',true)}
+prepareMic();device('cam',true)
 
 // This preview shares the same allowlist, mixer and Live2D model as a call.
 const poseChoice={expression:'shy',gesture:'wink'}
