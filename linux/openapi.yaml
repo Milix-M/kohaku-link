@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Kohaku Link WAN API
-  version: 1.12.5
+  version: 1.12.6
   description: |
     個人用 HTTPS API。Android 等のネイティブクライアントから利用します。
     全操作で Authorization ヘッダーに Bearer と43文字の WAN トークンを指定します。

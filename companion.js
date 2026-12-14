@@ -92,7 +92,7 @@
   if(!item)return
   if(job?.first)stopTurn()
   if(later)deferDay(item)
-  hideTopic();roomLine(later?'わかった、また明日ね。':'うん。この話はここまでにするね。',4200)
+  hideTopic();replyLine(later?'わかった、また明日ね。':'うん。この話はここまでにするね。',4200)
  }
  $('laterDay').onclick=()=>finishTopic(true)
  $('endDay').onclick=()=>finishTopic(false)

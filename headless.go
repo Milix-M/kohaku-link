@@ -195,7 +195,7 @@ func runHeadless() error {
 		}
 		*ip = a
 	}
-	fmt.Println("Kohaku Link 1.12.5  /  Linux x86_64")
+	fmt.Println("Kohaku Link 1.12.6  /  Linux x86_64")
 	if !*offline && engineModel == "" {
 		fmt.Println("モデルがない場合は初回のみ約1.65 GBを取得します。")
 	}

@@ -1,4 +1,4 @@
-こはく Link 1.12.5   Linux 音声サーバー
+こはく Link 1.12.6   Linux 音声サーバー
 
 ■ 写真と調べもの
 写真の相談と調べものには --calls と API キーが必要です。明示的に送信した写真・質問や調査依頼はサーバー経由で OpenAI に転送します。これらは通話と同様に API 利用料がかかります。
@@ -25,8 +25,8 @@ Linux x86_64、AVX2、FMA、F16C 対応 CPU。GPU、デスクトップ環境、�
 ■ 音声合成だけ試す
 配布ファイルの保存先で以下を実行します。
 
-  tar -xzf Kohaku-Server-1.12.5-linux-x86_64.tar.gz
-  cd kohaku-server-1.12.5
+  tar -xzf Kohaku-Server-1.12.6-linux-x86_64.tar.gz
+  cd kohaku-server-1.12.6
   ./kohaku-server
 
 起動時に同じディレクトリの v5-MF.gguf とキャッシュを確認します。なければ Hugging Face から自動取得します。SHA-256 を検証し、初回の合成を終えたあとで接続用の IP とコードを表示します。起動中は端末を開いておきます。停止は Ctrl+C です。
@@ -49,7 +49,7 @@ SHA-256  4f490910588f6ca63165a397c822f7435d438830bbcbb68b36682c96b163d507
 音声合成のみが初期設定です。OpenAI Realtime API を使う場合は --calls を付けます。API の利用料がかかります。Linux は Windows の暗号化済みキーを復号できないので、サーバー側で別途キーを設定します。キーを Android に入力する必要はありません。
 Bash で下の3行を順に実行します。2行目でキーを入力して Enter を押します。画面にキーは表示されません。端末を閉じたあとも残す必要がなければこの方法が簡単です。
 
-  cd /path/to/kohaku-server-1.12.5
+  cd /path/to/kohaku-server-1.12.6
   read -rsp 'OpenAI API key > ' OPENAI_API_KEY && echo
   OPENAI_API_KEY="$OPENAI_API_KEY" ./kohaku-server --calls
 

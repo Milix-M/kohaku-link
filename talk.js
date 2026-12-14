@@ -19,6 +19,7 @@ function setPhase(p,txt){
  endDemo();phase=p
  if(p!=='live')clearProgress(call)
  document.body.classList.toggle('ready',phase==='off')
+ document.body.classList.toggle('callActive',liveTalk()||p==='test')
  $('callHome').hidden=phase!=='off'
  window.voiceArmed=phase!=='off'
  window.voiceBusy=['preparing','joining','live','test'].includes(p)
@@ -276,7 +277,7 @@ async function beginCall(){
  if(!live){
   const seq=++trial
   setPhase('test','テスト成功 · PC内')
-  roomLine('はーい！ 呼んだ？',3100)
+  replyLine('はーい！ 呼んだ？',3100)
   const voice=included.includes(chosenVoice())?chosenVoice():'IroA'
   try{await playSegments('通知',voice+'reply',playback,true)}catch{if(trial===seq){stop();roomLine('音声を再生できませんでした。')}}
   if(trial===seq&&phase==='test')waitAgain()

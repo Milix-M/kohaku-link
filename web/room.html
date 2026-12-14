@@ -1,4 +1,4 @@
-<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,"><title>こはく | Irodori Link 1.12.5</title>
+<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,"><title>こはく | Irodori Link 1.12.6</title>
 <style>
 @font-face{font-family:Outfit;src:url(data:font/woff2;base64,@@outfit@@) format('woff2');font-weight:400 600;font-display:swap}
 @font-face{font-family:ZenMaru;src:url(data:font/woff2;base64,@@zenmarugothic@@) format('woff2');font-weight:400 600;font-display:swap}
@@ -36,6 +36,8 @@ body.room{height:100dvh;overflow:hidden;background:#202441}
 #vista{object-fit:fill}
 #dimmer{z-index:4;transition:background 1s}
 .rest:not(.awakeUI) #dimmer{background:#0a0b25a8}
+/* Voice activity brightens the room without revealing controls or changing quiet hours. */
+.room.hubActive #dimmer,.room.callActive #dimmer,#subtitle.reply:not([hidden])~#dimmer{background:transparent;transition-duration:.15s}
 #glints i{position:absolute;width:4px;height:4px;border-radius:100%;background:#fff9bf;box-shadow:0 0 9px 2px #ffc29799;animation:glimmer ease-in-out infinite alternate}
 @keyframes glimmer{from{opacity:0;transform:translate(6px,15px)}60%{opacity:.9}to{opacity:.05;transform:translate(-8px,-31px)}}
 #dial{position:absolute;left:7.1%;top:25%;pointer-events:none;font-weight:500;text-shadow:0 3px 22px #17214b66;transition:transform 14s ease}
@@ -122,7 +124,7 @@ body.room{height:100dvh;overflow:hidden;background:#202441}
 <div class="feature"><div><b>会話用マイク</b><span>呼びかけの待機と会話に使います。</span></div><button id="micSwitch" aria-label="会話用マイク" aria-pressed="false">オフ</button></div>
 <div class="feature"><div><b>スピーカーでお知らせ</b><span>おかえり・予定時刻の声。通話中の音量はPC側で調整できます。</span></div><button id="roomVoice"></button></div>
 <div class="feature"><div><b>画面をつけたままにする</b><span id="awakeNote"></span></div><button id="awakeSwitch"></button></div>
-<div class="feature"><div><b>おやすみモード</b><span>23時〜朝7時は暗めにして、自動の声を休みます。</span></div><button id="quietSwitch"></button></div>
+<div class="feature"><div><b>おやすみモード</b><span>23時〜朝7時は待機中の画面を暗くし、自動の声を休みます。</span></div><button id="quietSwitch"></button></div>
 <div class="feature"><div><b>予定の内容を表示</b><span>次の予定を時計の下に表示します。</span></div><button id="planSwitch"></button></div>
 <div class="feature"><label for="light">空の色</label><select id="light"><option value="auto">時刻に合わせる</option><option value="day">青空</option><option value="sunset">夕暮れ</option><option value="night">星空</option></select></div>
 <details id="weatherOptions"><summary>天気予報の地域</summary>
@@ -544,7 +546,9 @@ let quiet=prefs.roomQuiet!=='off',plansVisible=prefs.showPlans==='yes'
 let lastPlan='',roomHold=0,drift=-1
 const inputDevices={cam:{}}
 const inQuiet=()=>quiet&&(new Date().getHours()>=23||new Date().getHours()<7)
-function roomLine(txt,ms=5200){
+function replyLine(txt,ms){roomLine(txt,ms,true)}
+function roomLine(txt,ms=5200,reply=false){
+ $('subtitle').classList.toggle('reply',reply)
  clearTimeout(captionTimer)
  $('subtitle').textContent=txt;$('subtitle').hidden=false
  captionTimer=setTimeout(()=>{$('subtitle').hidden=true},ms)

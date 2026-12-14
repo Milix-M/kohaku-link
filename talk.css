@@ -68,7 +68,6 @@
 #dock button{padding:9px}
 }
 @media(max-width:480px){#hands{padding:18px}#dock{flex-wrap:wrap;width:max-content;max-width:95vw}}
-.rest:not(.awakeUI):has(#voiceBar.onair) #dimmer{background:#0a0b2524}
 #voiceBar.onair #where:before{content:"";display:inline-block;width:6px;height:6px;border-radius:100%;background:#ff99b1;vertical-align:1px;margin-right:5px}
 #voiceBar.muted #where:before{background:#dcd6eb}
 @media(max-height:700px){#hands{padding:14px 22px}#hands .keyLine,#hands p,#hands #modeTabs{margin:6px 0}}

@@ -27,6 +27,7 @@
   const el=$('hubNext').querySelector('span')
   if(el.textContent!==next)el.textContent=next
   const active=!!(listen||job)
+  body.classList.toggle('hubActive',active)
   const btn=$('hubMic')
   btn.classList.toggle('active',active)
   const name=job?'停止する':listen?'聞いています ・ 取消':'話しかける'
@@ -108,7 +109,7 @@
     if(cloudOK()){capture();return}
     // The local test uses a bundled phrase. Do not capture a follow-up.
     ignoreUntil=performance.now()+2300
-    roomLine('はーい！ 呼んだ？',3200)
+    replyLine('はーい！ 呼んだ？',3200)
     livePose.play({gesture:'nod',expression:'smile'},.8)
     if(sound&&$('hubSpeak').checked&&!inQuiet()){
      stop()
@@ -138,7 +139,7 @@
   work.state=state;paint()
  }
  async function say(work,text){
-  const display=()=>roomLine(text,Math.max(6000,Math.min(24000,text.length*180)))
+  const display=()=>replyLine(text,Math.max(6000,Math.min(24000,text.length*180)))
   const act={avatar:$('aiMotion').checked,motionStyle:$('motionStyle').value,act:newAct()}
   if(act.avatar&&livePose.valid(work.pose))act.act.pose=work.pose
   if(!$('hubSpeak').checked||!sound||iroState!=='ready'||!context||context.state!=='running'){
@@ -199,14 +200,14 @@
     if(!line||/^(ご視聴ありがとうございました|字幕をご覧いただきありがとうございました)[。！]*$/.test(line))throw Error('聞き取れませんでした。')
    }
    step(work,'内容を確認中')
-   if(/^(またね|待機に戻って|会話終了|もういいよ)[。！]*$/.test(line)){roomLine('またね！');return}
+   if(/^(またね|待機に戻って|会話終了|もういいよ)[。！]*$/.test(line)){replyLine('またね！');return}
    if(!picture&&/^(これを?見て|これなに|これ何)[！？?。]*$/.test(line)){
     work.openPhoto=true;return
    }
    const topic=!picture&&line.match(/^(.{2,160}?)(?:を|について)?(?:調べておいて|調べといて)[。！]*$/)
    if(topic){work.openResearch=topic[1];return}
    if(!picture&&/^(?:今日は静かにして|今日は話しかけないで)[。！]*$/.test(line)){
-    journal.db.rest=journal.future(Date.now(),1,8);journal.save();roomLine('うん、今日は静かにしているね。');return
+    journal.db.rest=journal.future(Date.now(),1,8);journal.save();replyLine('うん、今日は静かにしているね。');return
    }
    if(!picture&&/^(?:明日また聞いて|また明日|この話はおしまい)[。！]*$/.test(line)&&activeTopic){finishTopic(line.includes('明日'));return}
    if(!picture&&/^(?:メニューを?開いて|設定を?開いて|手帳を?開いて)[。！]*$/.test(line)){
