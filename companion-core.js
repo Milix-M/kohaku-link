@@ -1,6 +1,6 @@
 // Journal entries never contain media or executable actions.
-function companionJournal(storage){
- const key='kohakuJournal1'
+function companionJournal(storage,standalone=false){
+ const key=standalone?'kohakuLocalJournal1':'kohakuJournal1'
  let db={entries:[],feeling:'穏やか',since:0,rest:0,days:[],last:0}
  try{Object.assign(db,JSON.parse(storage[key]||'{}'));delete db.tombstones}catch{}
  const save=()=>{storage[key]=JSON.stringify(db)}

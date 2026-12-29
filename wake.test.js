@@ -24,4 +24,11 @@ for(const name of ['otherb','shorta'])assert.equal(detections(sample(name)),0,na
 assert.equal(detections(new Float32Array(16000)),0)
 assert.equal(detections(Float32Array.from({length:16000},(_,i)=>.2*Math.sin(i*.4))),0)
 assert.equal(detections(new Float32Array(60000).fill(.1)),0)
+for(const [preset,threshold] of [['normal',1],['careful',6],['sensitive',-1],[2.25,2.25],[-20,-3],[99,9],[NaN,1]]){
+ assert.equal(keyword.threshold(preset),threshold)
+}
+for(const name of ['wakea','quickb','otherb','shorta']){
+ const audio=sample(name),score=keyword.score(audio)
+ for(const cutoff of [-3,-1,1,2.25,6,9])assert.equal(keyword.matches(audio,cutoff),score>=cutoff)
+}
 console.log('Built-in wake detection, two voices, different name, partial phrase, silence, tone and long input OK')

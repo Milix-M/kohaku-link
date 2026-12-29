@@ -1,8 +1,8 @@
- const journal=companionJournal(prefs), diary=$('diary')
+ const journal=companionJournal(prefs,!!standalone), diary=$('diary')
  const wave=waveDetector()
  let activeTopic=null,lastActivity=0,lastTouch=0,idleAt=Date.now()+39000,lastWave=0
  let researchTask=null,reports=[],pendingReport=false,section='days'
- try{reports=JSON.parse(prefs.kohakuReports||'[]')}catch{}
+ if(!standalone)try{reports=JSON.parse(prefs.kohakuReports||'[]')}catch{}
  const auto=()=>$('autoDiary').checked
  const friendly=()=>visible()&&!job&&!listen&&!speaking&&!preparing&&!demo&&!window.voiceBusy&&!$('hubText').value&&!$('hubText').matches(':focus')
  const notice=t=>label('diaryStatus',t)
@@ -65,7 +65,7 @@
   }finally{
    if(job===work){
     stopTurn(true)
-    if(!preview)note(wakeOK()&&cloudOK()?'「ねぇ、こはく」で返事してね':'話しかける',10000)
+    if(!preview)note(wakeOK()&&canListen()?'「ねぇ、こはく」で返事してね':'話しかける',10000)
    }
   }
  }
@@ -161,6 +161,7 @@
   }
  }
  function openDiary(tab='days'){
+  if(standalone&&tab==='work')return
   if(job?.first)stopTurn()
   if(job){note('返事が終わるか、停止してから開いてね。');return}
   detach();hideTopic()
@@ -183,7 +184,8 @@
   diary.close();unlock()
   speakFirst({question:'昨日話してた面接、どうだった？ よかったら聞かせて。'},true)
  }
- $('research').onclick=$('resultChip').onclick=()=>openDiary('work')
+ $('resultChip').onclick=()=>openDiary('work')
+ $('research').onclick=standalone?()=>run('今何時？',null):$('resultChip').onclick
  function renderReports(){
   const list=$('findings')
   list.replaceChildren()
@@ -246,7 +248,7 @@
   $('sendPhoto').disabled=!cloudOK()
  }
  function photo(text){
-  if(job||!visible())return
+  if(standalone||job||!visible())return
   detach();$('photoText').value=text
   $('photoAsk').showModal();snap()
  }

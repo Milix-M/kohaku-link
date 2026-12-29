@@ -1,5 +1,9 @@
 # 第三者の著作物
 
+- Echo Show 5 専用ビルドは chibi-runtime 0.6.0 の chibi-core と chibi-asr に ARM NEON 演算と並列処理を加えています。[変更内容](android/native-asr/README.md) と APK の assets/chibi/native-notices.txt を参照してください。
+
+- Android 単体モードでは [chibi-runtime 0.6.0](https://github.com/simulacra-inc/chibi-runtime) と chibi-tts、chibi-yomi、chibi-asr の int4 モデルおよび辞書を同梱します。[取得元とビルド方法](android/chibi/README.md) を参照してください。配布物の識別情報とライセンスは APK の assets/chibi/NOTICE.txt、assets/chibi/LICENSE.txt で確認できます。
+
 - Live2D Cubism Core は各自で公式 SDK から取得します。利用やアプリの再配布には [Live2D のライセンス](https://www.live2d.com/eula/live2d-proprietary-software-license-agreement_en.html) を確認してください。
 - [Arch-chan](https://github.com/Speykious/arch-chan/tree/ed43dcf7e88d56f79d2e42fecb084bf6923f44e0) のランタイムデータは CC0 1.0 です。モデルのファイル群は web/model.json に格納し、使用条件は [画面内のクレジット](web/credits.json) に収録しています。
 - PixiJS 6.5.10 と pixi-live2d-display 0.4.0 は MIT ライセンスです。[PixiJS](web/PIXI-LICENSE.txt) と [pixi-live2d-display](web/DISPLAY-LICENSE.txt) のライセンスを参照してください。

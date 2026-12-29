@@ -43,6 +43,53 @@ body.room.ready.hubHome.toolsOpen #dock{opacity:1;pointer-events:auto;transform:
 #hubBook #testAssistant{width:100%}
 #hubBook #checkReport{color:#473065;font-weight:bold;overflow-wrap:anywhere}
 #voiceDetails summary{font-weight:600;font-size:13px;cursor:pointer;padding:7px 0}
+#voiceHome #stopReply{padding:0;min-width:42px;line-height:1}
+#stopReply svg{width:20px;height:20px;fill:#ffd2e0;vertical-align:middle}
+#resident #reviewHub{font-size:13px;border-radius:18px;padding:7px 11px;background:#ffffff14;margin-left:auto}
+#resident #hubSettings{margin-left:0}
+#hubBook #echoSettings,#hubBook #openTune,#hubBook #testAssistant{min-height:39px;font-weight:600;border-radius:13px}
+#hubBook #echoSettings{width:100%;background:#644881;color:#fff;margin:9px 0}
+#tuneRow{display:flex;align-items:center;gap:8px;margin-bottom:9px}
+#hubBook #openTune{background:#eee8f6;flex:1;padding:5px 10px}
+#hubBook #hubOptions select{margin-left:auto;padding:7px 10px;border:1px solid #ded5ec;background:white;color:#3f2d57;border-radius:12px;min-width:105px;font-size:14px}
+#hubBook #hubAccuracy{margin-left:0}
+#followOptions{padding:0 0 4px 26px}
+#tuneWake,#captionBook{pointer-events:auto;background:#fcfaff;color:#39294d;width:min(405px,94vw);padding:16px 20px;max-height:94dvh;overflow:auto}
+:is(#tuneWake,#captionBook) h2{font-size:19px;margin:0}
+:is(#tuneWake,#captionBook) button{background:#eee8f6;color:#49355e;border:0;border-radius:14px;min-height:38px;padding:7px 14px;font-size:14px;text-decoration:none}
+:is(#tuneWake,#captionBook) :is(#tuneClose,#captionClose){font:22px Arial;border-radius:50%;width:38px;padding:0}
+#tuneGraph{display:block;width:100%;height:clamp(64px,22vh,122px);background:#262543;border-radius:14px;margin:10px 0 7px}
+#tuneResult{text-align:center;font-size:14px;min-height:25px;color:#563776;font-weight:600}
+#tuneWake label,.tuneScale{display:flex;justify-content:space-between;font-size:13px;align-items:center}
+#tuneWake label{margin-top:5px;font-weight:bold}
+#tuneWake output{font:500 17px var(--digits);font-variant-numeric:tabular-nums}
+#tuneWake #tuneLevel{padding:0;display:block;border:none;background:transparent;accent-color:#67468a;height:27px;margin:0}
+.tuneScale{font-size:12px;color:#735e85}
+#tuneWake .bookActions{margin:10px 0 0}
+#tuneWake #tuneStart,#captionBook #captionLatest{background:#654783;color:white}
+#captionBook{width:min(532px,95vw)}
+#captionRows{overflow:auto;overscroll-behavior:contain;max-height:58dvh;min-height:90px;padding:5px 1px 10px;margin:10px 0;line-height:1.6;overflow-wrap:anywhere;white-space:pre-wrap}
+#captionRows p{margin:8px 0;padding:9px 13px;border-radius:14px;background:#f0e9f8;color:#3a294d;max-width:90%;width:fit-content;font-size:16px}
+#captionRows b{display:block;font-size:12px;color:#70518e}
+#captionRows .user{background:#e0f3ee;margin-left:auto}
+#captionRows .user b{color:#286458}
+#voiceFrame{pointer-events:none;position:fixed;inset:0;z-index:30;opacity:0;transition:opacity .16s}
+#voiceFrame:not([class=""])[class]{opacity:1;box-shadow:inset 0 0 0 4px currentColor,inset 0 0 19px currentColor}
+#voiceFrame.listening{color:#64f6dc}
+#voiceFrame.thinking{color:#ffc169}
+#voiceFrame.speaking{color:#ff9dc8}
+#voiceFrame.muted{color:#ec7587;box-shadow:inset 0 3px currentColor!important}
+.rest #voiceFrame:not([class=""])[class]{opacity:.55}
+@media(max-width:715px){
+ #resident .hubHead{gap:5px}
+ #resident :is(#reviewHub,#hubSettings){padding-inline:8px}
+ #resident .hubBrand{gap:5px}
+}
+@media(max-width:610px) and (orientation:landscape),(max-width:344px){
+ #resident .hubBrand>svg{display:none}
+ #resident .hubHead{flex-wrap:wrap}
+}
+@media(prefers-reduced-motion:reduce){#voiceFrame{transition:none}}
 @media(orientation:portrait){
  body.room.ready.hubHome:not(.toolsOpen) #homeColumn{width:90%;left:5%;top:5%;bottom:5%;justify-content:space-between;align-items:center}
  body.room.ready.hubHome:not(.toolsOpen) #cat{left:50%;height:min(78dvh,132vw);top:auto;bottom:-2vh;mask-image:none}

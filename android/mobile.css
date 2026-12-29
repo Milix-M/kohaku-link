@@ -58,6 +58,31 @@ body:not(.ready) #subtitle{bottom:max(75px,10%);padding:.55em .9em;max-height:22
 /* Fit both orientations without a WebView reload. Keep controls outside the subtitle. */
 #devicePanel{max-height:94dvh;overflow-y:auto}
 #rotation{min-height:36px}
+/* Hide the uninitialized Link call form until the selected mode is ready. */
+body.room:not(.voiceReady) :is(#callHome,#dock,#resident,#voiceHome){visibility:hidden}
+body.room:not(.voiceReady)::after{content:"こはく";position:fixed;inset:0;display:grid;place-items:center;color:#ffdade;font-size:24px;font-weight:700;letter-spacing:.2em;background:#202441}
+/* Standalone keeps the same room controls and replaces the call panel with speech. */
+.standalone :is(#talkToggle,#pcBadge,#cameraAsk,#hubKey,#weatherOptions,#devicePanel>p:first-of-type,
+ #devicePanel>p:has(a),#hubOptions label:has(#hubCloud),#hubOptions label:has(#hubCloud)+p,
+ #voiceDetails>p,#apiCheck>p,.diaryTabs [data-section="work"],#resultChip){display:none!important}
+.standalone .diaryTabs{grid-template-columns:repeat(2,minmax(0,1fr))}
+.standalone #callHome #speedLine{justify-content:space-between;gap:6px}
+.standalone #speedInfo:empty:before{content:none}
+.standalone #devicePanel #rotation,.standalone #homeVoice{min-height:36px}
+.standalone #homeTitle{white-space:nowrap}
+.standalone #voiceChoice{margin-top:9px}
+.standalone #hubEntry input{padding-left:3px}
+.standalone #resident #shortcuts button{white-space:nowrap}
+.standalone #hubOptions #apiCheck{margin:8px 0}
+.standalone #checkReport:empty{display:none}
+.standalone #voiceDetails>summary{cursor:pointer}
+.standalone #hubText,.standalone #phrase{font-size:16px}
+.standalone #callHome #sayRow{margin-top:10px}
+@media(orientation:landscape) and (max-height:480px){
+ .standalone #resident #shortcuts button{font-size:11px}
+ .standalone #callHome #speedLine{margin-top:6px}
+ .standalone #resident #shortcuts{grid-template-columns:repeat(4,minmax(0,1fr)) minmax(61px,1.15fr)}
+}
 #callHome{overscroll-behavior:contain}
 #subtitle{overflow-y:auto;overflow-wrap:anywhere}
 #readLine{min-width:72px}

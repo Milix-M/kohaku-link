@@ -1,4 +1,5 @@
 from pathlib import Path as P
+P('assets/wake-model.json').write_bytes(P('../wake-weights.json').read_bytes())
 s=P('base.html').read_text()
 def change(a,b):
  global s
@@ -7,8 +8,9 @@ def change(a,b):
 change("width=device-width,initial-scale=1","width=device-width,initial-scale=1,maximum-scale=1,interactive-widget=resizes-content")
 change('Irodori Link','Android Link')
 change('antialias:true,resolution:1','antialias:false,resolution:0.60')
-change('maxFPS=window.voiceBusy||speaking?60:30','maxFPS=window.voiceBusy||speaking?24:16')
+change('maxFPS=window.voiceBusy||speaking?60:30','maxFPS=window.kohakuLocal?.recognizing?6:window.voiceBusy||speaking?24:16')
 change('window.kohakuApp=app','window.kohakuApp=app;app.ticker.maxFPS=16')
+change("w=cv.width=1920,h=cv.height=1080,c=cv.getContext('2d',{alpha:false})","w=1920,h=1080;cv.width=w/2;cv.height=h/2;const c=cv.getContext('2d',{alpha:false,willReadFrequently:true});c.scale(.5,.5)")
 change('frameRate:{ideal:8,max:12}','frameRate:{ideal:5,max:8}')
 change('},150)\n}\nasync function device','},250)\n}\nasync function device')
 change("prefs.noiseLevel==='standard'?'standard':'strong'","prefs.noiseLevel==='strong'?'strong':'standard'")
@@ -29,10 +31,26 @@ change("const el=$(measureLocal?'speedRun':'tryIro')","const el=$(custom?'readLi
 change("async function previewVoice(measureLocal){","async function previewVoice(measureLocal,custom=''){")
 change("await synthLine(r,measureLocal?", "await synthLine(r,custom?custom:measureLocal?")
 change("$('speedRun').textContent='速度テスト'","$('readLine').textContent='読み上げ';$('speedRun').textContent='速度テスト'")
-change("setupVoices();chooseMode('direct');readKeyState()",P('mobile.js').read_text()+"\nsetupVoices();chooseMode('direct');readKeyState()")
+talkStart="let mode='direct',silence=60000"
+change(talkStart,P('standalone.js').read_text()+"\n"+talkStart)
+change("const roomWeather=(()=>{","""
+const roomWeather=(()=>{
+ if(Kohaku.isStandalone())return {summary:()=>({})}
+""")
+start="setupVoices();chooseMode('direct');readKeyState()"
+mobile='\n;'.join(P(name+'.js').read_text() for name in ['mobile','echo-device','echo-online'])
+change(start,mobile+"\n;if(window.kohakuLocal){chooseMode('direct');window.kohakuLocal.setup()}else{"+start+"}\ndocument.body.classList.add('voiceReady')")
+# Stream audio through one bounded voice gain, independent of Android media volume.
+change('reader.analyser.connect(context.destination)','reader.analyser.connect(window.echoVoiceOutput(context))')
+change('c.player.srcObject=stream','c.player.muted=true;c.player.srcObject=stream')
+change('c.remote.connect(c.analyser)','c.remote.connect(c.analyser);c.echoLevel=context.createGain();c.analyser.connect(c.echoLevel).connect(window.echoVoiceOutput(context))')
+change('if(c.player.volume!==volume)c.player.volume=volume','if(c.player.volume!==volume)c.player.volume=volume; if(c.echoLevel)c.echoLevel.gain.value=volume')
+change('c.pc.close();c.player.pause();','c.echoLevel?.disconnect();c.pc.close();c.player.pause();')
+change("function showIro(){","function showIro(){\n if(window.kohakuLocal)return")
+change("function endDemo(){","function endDemo(){\n window.kohakuLocal?.stopPreview()")
 change('<!-- Device link -->','<button id="unlink">接続を解除</button>')
 change('<div id="keyEntry">','''<div id="ttsBox"><div id="pcBadge">PC に接続中</div><div id="sayRow"><input id="phrase" maxlength="48" aria-label="読み上げる文章" placeholder="PC で合成する文章を入力"><button id="readLine">読み上げ</button></div></div><div id="keyEntry">''')
-change('</style>',P('mobile.css').read_text()+'</style>')
+change('</style>','\n'.join(P(name+'.css').read_text() for name in ['mobile','echo-device','echo-online'])+'</style>')
 change('const res=await fetch(\'/\'+path','const res=await rpc(\'/\'+path')
 change("const req=await fetch('/iro/say'","const req=await rpc('/iro/say'")
 change("$('paceIro').hidden=!local","$('paceIro').hidden=!local;$('sayRow').hidden=!local;$('readLine').disabled=iroState!=='ready'")

@@ -1,0 +1,53 @@
+#echoOnline{box-sizing:border-box;width:min(580px,95vw);max-width:none;max-height:94dvh;padding:14px 18px;overflow:hidden;border:0;border-radius:22px;background:#fffbf8;color:#38314a;font:500 15px/1.45 var(--ui)}
+#echoOnline[open]{display:flex;flex-direction:column;gap:10px}
+#echoOnline [hidden]{display:none!important}
+#echoOnline header,#echoOnline nav,#echoOnline footer,#echoOnline label,#echoOnline .eoDevice{display:flex;align-items:center;gap:9px}
+#echoOnline h2{font-size:20px;margin:0;flex:1}
+#echoOnline button{cursor:pointer;min-height:36px;padding:6px 13px;color:#554268;background:#eee8f5;font:600 14px/1.4 var(--ui);border:0;border-radius:13px;white-space:nowrap}
+#echoOnline #eoClose{font-size:24px;line-height:1;padding:0;width:38px;background:transparent}
+#echoOnline nav button{flex:1}
+#echoOnline button[aria-pressed=true],#echoOnline #eoSave{color:#fff;background:#66518b}
+#echoOnline #eoSave{min-width:76px}
+#echoOnline button:disabled{opacity:.56}
+#echoOnline #eoErase{color:#943e51;background:#f8e5ea}
+#eoContent{min-height:0;overflow:auto;overscroll-behavior:contain;padding:0 3px}
+#echoOnline section{display:grid;grid-template-columns:minmax(0,1fr);gap:9px;position:static;width:100%;margin:0;padding:3px 0}
+#echoOnline label{width:100%;min-width:0;font-size:14px;justify-content:space-between}
+#echoOnline label.eoToggle{justify-content:start;font-size:15px;min-height:31px}
+#echoOnline input[type=checkbox]{margin:0;width:21px;height:21px;accent-color:#66518b}
+#echoOnline input:not([type=checkbox]){box-sizing:border-box;width:calc(100% - 106px);height:37px;min-width:0;border-radius:11px;padding:6px 10px;border:1px solid #d5cde1;background:#fff;color:#38314a;font:500 15px/1.45 var(--ui)}
+#echoOnline .eoDevice label{white-space:nowrap}
+#echoOnline .eoDevice input{flex:1}
+#echoOnline p,#echoOnline #eoHint{margin:0;font-size:13px;line-height:1.45;color:#5c556e;white-space:normal;text-align:left}
+#echoOnline #eoHint{flex:1}
+#echoOnline input:focus-visible,#echoOnline button:focus-visible{outline:2px solid #996baf;outline-offset:1px}
+#echoOnline footer{padding-top:9px;border-top:1px solid #e6dfe9}
+#echoOnline #eoDevices:not(:empty){display:grid;gap:6px}
+#echoOnline #eoDevices button{text-align:left;white-space:normal;word-break:break-all}
+#echoOnline #eoDevices:empty{display:none}
+#echoWeek{display:none}
+body.room.ready.hubHome:not(.toolsOpen) #dial.echoForecast :is(#conditions,#outlook){display:none!important}
+body.room.ready.hubHome:not(.toolsOpen) #echoWeek:not([hidden]){display:block;width:min(40vw,490px);margin-top:11px;border-radius:16px;padding:9px 12px 11px;box-sizing:border-box;background:#1918349c;border:1px solid #ffffff36;color:#fff;text-shadow:0 1px 4px #16173480;font-size:clamp(12px,1.5vw,18px);font-variant-numeric:tabular-nums}
+#echoWeek .ewHead{display:flex;align-items:center;justify-content:space-between;gap:12px;line-height:1.45;margin-bottom:7px}
+#echoWeek strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+#echoWeek .ewHead span{font-size:.86em;flex:none}
+#echoWeek .ewDays{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));line-height:1.18;text-align:center}
+#echoWeek .ewDays>div{display:grid;justify-items:center;gap:2px}
+#echoWeek .ewDays>div+div{border-left:1px solid #ffffff26}
+#echoWeek svg{width:1.43em;height:1.43em;margin:2px auto}
+#echoWeek .ewSun{color:#ffdb87}
+#echoWeek .ewRain,#echoWeek small{color:#bde6ff}
+#echoWeek b,#echoWeek small{font-size:1em;font-weight:600}
+#echoWeek small{font-size:.93em}
+@media(max-height:540px){
+ body.room.ready.hubHome:not(.toolsOpen) #dial.echoForecast #roomClock{font-size:min(10vw,17vh)}
+ body.room.ready.hubHome:not(.toolsOpen):has(#dial.echoForecast) #homeColumn{gap:12px;top:2%;bottom:2%}
+ body.room.ready.hubHome:not(.toolsOpen) #dial.echoForecast #upcoming{margin-top:.28em}
+ #echoOnline[open]{gap:5px;padding:10px 16px}
+ #echoOnline section{gap:6px}
+}
+@media(orientation:portrait){
+ body.room.ready.hubHome:not(.toolsOpen) #echoWeek:not([hidden]){width:min(88vw,440px)}
+ #echoOnline .eoDevice{flex-direction:column}
+ #echoOnline nav button{padding-inline:5px}
+}

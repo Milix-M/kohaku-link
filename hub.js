@@ -1,19 +1,32 @@
 // In-process foreground assistant. Capture, networking, and playback never
 // overlap. The standby detector can only transition to a fresh local capture.
 ;(()=>{
- const store=hubStore(prefs),body=document.body
+ const standalone=window.kohakuLocal
+ const store=hubStore(prefs,!!standalone),body=document.body
  window.roomReminder=()=>{
   const a=store.state.alerts.find(x=>x.kind!=='timer'&&x.at>Date.now())
   return a?{stamp:stamp(new Date(a.at)),body:a.label}:null
  }
- let turnsLeft=0
+ let turnsLeft=0,sessionDeadline=0
  let page='alerts',job=null,source=null,node=null,stream=null,openingWake=false,listen=null,sequence=0
  let alertItem=null,ringTimer=0,ignoreUntil=0,reader=null,lastTip='',tipUntil=0
  const enabled=()=>phase==='off'&&body.classList.contains('hubHome')
  const visible=()=>enabled()&&!document.hidden&&!document.querySelector('dialog[open]')
- const cloudOK=()=>$('hubCloud').checked&&useStored()
- const wakeOK=()=>$('hubWake').checked
- const settings=['hubCloud','hubWake','hubFollow','hubSpeak','hubReturn']
+ const cloudOK=()=>!standalone&&$('hubCloud').checked&&useStored()
+ const canListen=()=>!!standalone||cloudOK()
+ const wakeOK=()=>$('hubWake').checked&&!hardwareMuted
+ const settings=['hubCloud','hubWake','hubFollow','hubSpeak','hubReturn','voiceCues','voiceEdge']
+ const silenceLeft=()=>listen&&!listen.detector.active?Math.max(0,Math.ceil((listen.until-Date.now())/1000)):0
+ const speakingReply=()=>job?.state==='こはくが話しています'
+ function endListen(message='待機に戻りました'){
+  sessionDeadline=0
+  stopTurn();voiceCue('end');note(message,2400)
+ }
+ function followCount(){
+  const minutes=Number($('followLimit').value)
+  sessionDeadline=$('hubFollow').checked&&minutes?Date.now()+sessionDuration(minutes):0
+  turnsLeft=sessionDeadline?Infinity:5
+ }
  function note(t,ms=5000){lastTip=t;tipUntil=Date.now()+ms;paint()}
  function label(id,t){const e=$(id);if(e.textContent!==t)e.textContent=t}
  function paint(){
@@ -30,15 +43,19 @@
   body.classList.toggle('hubActive',active)
   const btn=$('hubMic')
   btn.classList.toggle('active',active)
-  const name=job?'停止する':listen?'聞いています ・ 取消':'話しかける'
+  const interrupt=speakingReply()&&canListen()&&!hardwareMuted
+  $('stopReply').hidden=!interrupt
+  const name=interrupt?'割り込んで話す':job?'停止する':listen?'聞いています ・ 取消':'話しかける'
+  signalVoice(job?(speakingReply()?'speaking':'thinking'):listen?'listening':hardwareMuted?'muted':'')
   if(btn.querySelector('span').textContent!==name)btn.querySelector('span').textContent=name
   const waking=wakeOK()&&node&&stream===readyStream
   const waiting=waking&&context?.state==='running'
-  const hint=job?.state||(listen?'聞いているよ':tipUntil>now?lastTip:
+  const left=silenceLeft()
+  const hint=(interrupt?'割り込んで話す':job?.state)||(hardwareMuted?'本体のマイクはオフ':listen?'聞いているよ'+(left?' ・ '+left+'秒':''):tipUntil>now?lastTip:
     waking&&!waiting?'待機を開始する':
-    waiting?(cloudOK()?'「ねぇ、こはく」と呼んでね':'「ねぇ、こはく」を試す'):
+    waiting?(canListen()?'「ねぇ、こはく」と呼んでね':'「ねぇ、こはく」を試す'):
     wakeOK()&&!readyStream&&!opening?'会話用マイクをオンにする':
-    wakeOK()?'呼びかけを準備中':cloudOK()?'話しかける':'声で呼ぶ設定')
+    wakeOK()?'呼びかけを準備中':canListen()?'話しかける':'声で呼ぶ設定')
   label('hubInfo',hint)
   label('voiceHint',hint)
   $('voiceHome').classList.toggle('hearing',!!listen)
@@ -53,6 +70,7 @@
   source?.disconnect();source=null;node=null;stream=null
  }
  function stopTurn(keepPose=false){
+  sessionDeadline=0
   detach()
   if(job){
    job.controller.abort()
@@ -64,26 +82,23 @@
   ignoreUntil=performance.now()+550
   paint()
  }
- function tone(freq=660,at=0){
-  if(!context||context.state!=='running')return
-  const o=context.createOscillator(),g=context.createGain(),t=context.currentTime+at
-  o.frequency.value=freq;g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.14,t+.01);g.gain.exponentialRampToValueAtTime(.0001,t+.20)
-  o.connect(g).connect(context.destination);o.start(t);o.stop(t+.21)
- }
- function capture(follow=false){
-  if(!node||!visible()||!cloudOK()||job)return
-  if(!follow)turnsLeft=5
-  const own=listen={until:Date.now()+(follow?15000:9000),start:Date.now()}
+ const tone=voiceTone
+ function capture(follow=false,fromService=false){
+  if(!node||!visible()||!canListen()||job||hardwareMuted)return
+  if(!follow)followCount()
+  const timeout=Number($(follow?'followSilence':'listenLimit').value)*1000
+  const own=listen={until:Math.min(sessionDeadline||Infinity,Date.now()+timeout),start:Date.now()}
   own.detector=new Endpoint(true,audio=>{
-   if(listen!==own||!visible()||!cloudOK())return
-   listen=null;run('',audio)
+   if(listen!==own||!visible()||!canListen()||hardwareMuted)return
+   if(sessionDeadline&&Date.now()>=sessionDeadline){endListen('会話時間の上限です');return}
+   listen=null;voiceCue('sent');run('',audio)
   })
-  ignoreUntil=performance.now()+(follow?300:200)
-  if(!follow){tone();livePose.play({gesture:'listen',expression:'smile'},.7)}
+  ignoreUntil=performance.now()+(fromService?100:follow?300:240)
+  if(!follow){voiceCue('ready');livePose.play({gesture:'listen',expression:'smile'},.7)}
   paint()
  }
  async function attach(tap,follow=false){
-  if(!visible()||job||(tap?!cloudOK():!wakeOK()))return
+  if(!visible()||job||hardwareMuted||(tap?!canListen():!wakeOK()))return
   if(tap)unlock()
   if(openingWake)return
   if(node&&stream===readyStream&&context.state==='running'){if(tap)capture(follow);return}
@@ -106,7 +121,7 @@
    const wake=new Endpoint(false,audio=>{
     if(!wakeOK()||!wakeDetected(audio))return
     showTools(false)
-    if(cloudOK()){capture();return}
+    if(canListen()){capture();return}
     // The local test uses a bundled phrase. Do not capture a follow-up.
     ignoreUntil=performance.now()+2300
     replyLine('はーい！ 呼んだ？',3200)
@@ -118,8 +133,16 @@
     }
    })
    node.port.onmessage=e=>{
-    if(seq!==sequence||!visible()||job||speaking||preparing||performance.now()<ignoreUntil||(listen?!cloudOK():!wakeOK())||stream!==readyStream){wake.reset();listen?.detector.reset();return}
-    if(listen)listen.detector.feed(e.data.samples)
+    if(wakePending&&seq===sequence)pickUpWake(e.data.samples)
+    if(seq!==sequence||!visible()||job||hardwareMuted||speaking||preparing||performance.now()<ignoreUntil||(listen?!canListen():!wakeOK())||stream!==readyStream){wake.reset();listen?.detector.reset();return}
+    if(listen){
+     const detector=listen.detector
+     detector.feed(e.data.samples)
+     // Never execute a truncated command. Exclude trailing silence while the endpoint settles.
+     if(standalone&&(detector.audio.length-detector.quiet)*e.data.samples.length>16000*8){
+      endListen('8秒以内で話してね。')
+     }
+    }
     else if(wakeOK())wake.feed(e.data.samples)
    }
    source.connect(node);node.port.postMessage(1)
@@ -139,11 +162,28 @@
   work.state=state;paint()
  }
  async function say(work,text){
+  if(work!==job)return
+  recordCaption('assistant',text)
   const display=()=>replyLine(text,Math.max(6000,Math.min(24000,text.length*180)))
   const act={avatar:$('aiMotion').checked,motionStyle:$('motionStyle').value,act:newAct()}
   if(act.avatar&&livePose.valid(work.pose))act.act.pose=work.pose
-  if(!$('hubSpeak').checked||!sound||iroState!=='ready'||!context||context.state!=='running'){
+  if(!$('hubSpeak').checked||!sound||(!standalone&&(iroState!=='ready'||!context||context.state!=='running'))){
    display();startAct(act.act,act,text);return
+  }
+  if(standalone){
+   display()
+   step(work,'声を準備中')
+   try{
+    await standalone.speak(text,work.controller.signal,()=>{
+     if(work!==job)return
+     step(work,'こはくが話しています')
+     display();startAct(act.act,act,text)
+     window.voiceCall=true
+    })
+   }catch{
+    if(work===job){display();work.warning='音声を再生できないため文字で表示しました'}
+   }
+   return
   }
   const voice=isIro()?$('timbre').value:'IroA'
   if(!reader||reader.voice!==voice){
@@ -181,6 +221,7 @@
  }
  async function run(input,audio,picture=''){
   if(!visible()||job||(!audio&&!input.trim()))return
+  if(!audio)sessionDeadline=0
   unlock();detach();stop()
   const work=job={controller:new AbortController(),state:'確認中'}
   window.voiceBusy=true
@@ -196,16 +237,21 @@
   try{
    if(audio){
     step(work,'音声を文字にしています')
-    line=await post('transcribe',{pcm:pcmBase64(audio)})
+    if(standalone){
+     if(audio.length>16000*8)throw Error('8秒以内で話してね。')
+     const samples=Int16Array.from(audio,x=>Math.round(Math.max(-1,Math.min(1,x))*32767))
+     line=(await standalone.recognize(samples,work.controller.signal)).trim()
+    }else line=await post('transcribe',{pcm:pcmBase64(audio)})
     if(!line||/^(ご視聴ありがとうございました|字幕をご覧いただきありがとうございました)[。！]*$/.test(line))throw Error('聞き取れませんでした。')
    }
    step(work,'内容を確認中')
-   if(/^(またね|待機に戻って|会話終了|もういいよ)[。！]*$/.test(line)){replyLine('またね！');return}
-   if(!picture&&/^(これを?見て|これなに|これ何)[！？?。]*$/.test(line)){
+   recordCaption('user',line)
+   if(/^(またね|待機に戻って|会話終了|もういいよ|さようなら)[。！]*$/.test(line)){replyLine('またね！');recordCaption('assistant','またね！');return}
+   if(!standalone&&!picture&&/^(これを?見て|これなに|これ何)[！？?。]*$/.test(line)){
     work.openPhoto=true;return
    }
    const topic=!picture&&line.match(/^(.{2,160}?)(?:を|について)?(?:調べておいて|調べといて)[。！]*$/)
-   if(topic){work.openResearch=topic[1];return}
+   if(!standalone&&topic){work.openResearch=topic[1];return}
    if(!picture&&/^(?:今日は静かにして|今日は話しかけないで)[。！]*$/.test(line)){
     journal.db.rest=journal.future(Date.now(),1,8);journal.save();replyLine('うん、今日は静かにしているね。');return
    }
@@ -214,11 +260,22 @@
     work.openMenu=line;return
    }
    hideTopic()
-   let text=picture?null:store.local(line,{...roomWeather.summary(),plans:data?.plan||[]})
+   let text=picture?null:await window.echoCommand?.(line,work.controller.signal)
+   if(work!==job)return
+   if(!picture&&text==null)text=store.local(line,{...roomWeather.summary(),plans:data?.plan||[],offline:!!standalone})
+   if(standalone&&text===null&&window.echoOnline?.enabled?.()){
+    step(work,'返事を考えています')
+    text=(await window.echoAnswer?.(line,work.controller.signal))??null
+    if(work!==job)return
+   }
    if(text===null){
     if(!cloudOK()&&auto()&&journal.guess(line,Date.now())&&!journal.sensitive(line)){
      const entry=learnFrom(line,{})
      if(entry){await say(work,entry.question?'そうなんだ。応援しているよ！':'うん、覚えておくね。');return}
+    }
+    if(standalone){
+     await say(work,'時刻、予定、タイマー、メモなどを頼んでね。')
+     return
     }
     if(!cloudOK()){openBook('settings');label('bookStatus','自由会話には保存済みキーと AI の有効化が必要です。');$('hubText').value=line;return}
     step(work,'返事を考えています')
@@ -237,7 +294,7 @@
    step(work,'返事を準備中')
    await say(work,text)
    if(work===job&&work.proposal)confirmAction(work.proposal)
-   again=!!audio&&turnsLeft>0&&$('hubFollow').checked&&!work.warning&&!work.proposal
+   again=!!audio&&turnsLeft>0&&$('hubFollow').checked&&!work.warning&&!work.proposal&&(!sessionDeadline||Date.now()<sessionDeadline)
   }catch(e){if(work===job)work.warning=e.message||'接続を確認してください。'}
   finally{
    if(id)forget(id)
@@ -253,10 +310,10 @@
     }
     if(work.openPhoto)photo('')
     if(work.openResearch){$('researchTopic').value=work.openResearch;openDiary('work')}
-    if(again&&visible()&&readyStream&&cloudOK()){
+    if(again&&visible()&&readyStream&&canListen()&&!hardwareMuted){
      turnsLeft--
      await attach(true,true)
-    }
+    }else{sessionDeadline=0;if(audio)voiceCue('end')}
     paint()
    }
   }
@@ -327,7 +384,7 @@
   }
  }
  function openBook(name){
-  if(job?.first)stopTurn()
+  if(job?.first||standalone&&job)stopTurn()
   $('openDays').hidden=name!=='facts'
   hideCheck();page=name;detach()
   if(!$('hubBook').open)$('hubBook').showModal()
@@ -344,7 +401,7 @@
   $('bookItem').placeholder=({alerts:'予定の内容',facts:'覚えてほしいこと',shopping:'買うもの',todos:'やること'})[name]
   $('bookWhen').hidden=$('timerPresets').hidden=!timed
   $('bookAt').value=stamp(new Date(Date.now()+3600000))
-  label('bookTip',timed?'こはくを開いたまま使ってね。終了中・スリープ中は鳴りません。':name==='facts'?'この端末に保存します。自由会話には新しい記憶12件と直近4往復を使用します。':'この端末に保存します。終わったら完了を押してね。')
+  label('bookTip',timed?'こはくを開いたまま使ってね。終了中・スリープ中は鳴りません。':name==='facts'?(standalone?'この端末に保存します。':'この端末に保存します。自由会話には新しい記憶12件と直近4往復を使用します。'):'この端末に保存します。終わったら完了を押してね。')
   showRows()
  }
  function timerChange(fn){
@@ -352,6 +409,8 @@
  }
  for(const b of document.querySelectorAll('#bookTabs button,#shortcuts [data-page]'))b.onclick=()=>openBook(b.dataset.page)
  $('hubSettings').onclick=()=>openBook('settings')
+ $('echoSettings').hidden=typeof Kohaku==='undefined'
+ $('echoSettings').onclick=()=>window.echoPanel?.()
  $('hubNext').onclick=()=>openBook('alerts')
  $('bookClose').onclick=()=>$('hubBook').close()
  for(const b of $('timerPresets').children)b.onclick=()=>timerChange(()=>{
@@ -365,16 +424,28 @@
   return message
  })
  $('bookItem').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)$('bookSave').click()}
+ for(const [id,value] of Object.entries({listenLimit:'9',followSilence:'15',followLimit:'0'})){
+  const el=$(id),key=(standalone?'local.':'linked.')+id
+  el.value=Array.from(el.options).some(o=>o.value===prefs[key])?prefs[key]:value
+  el.onchange=()=>{try{prefs[key]=el.value}catch{}}
+ }
  for(const id of settings){
   const el=$(id)
-  el.checked=prefs[id]==='yes'||(prefs[id]===undefined&&['hubWake','hubFollow','hubSpeak'].includes(id))
+  if(standalone&&id==='hubCloud'){el.checked=false;continue}
+  const key=standalone&&id==='hubFollow'?'localFollow':id
+  el.checked=prefs[key]==='yes'||(prefs[key]===undefined&&['hubWake','hubFollow','hubSpeak','voiceCues','voiceEdge'].includes(key))
   el.onchange=()=>{
    if(id==='hubCloud'&&!el.checked){stopTurn();cancelProbe()}
-   if(id==='hubWake'&&el.checked&&!readyStream)prepareMic()
-   try{prefs[id]=el.checked?'yes':'no'}catch{label('bookStatus','設定はこの画面を閉じるまで有効です。')}
+   if(id==='hubWake'){
+    if(el.checked&&!readyStream)prepareMic()
+    window.syncAssistantWake()
+   }
+   if(id==='hubFollow')$('followOptions').hidden=!el.checked
+   try{prefs[key]=el.checked?'yes':'no'}catch{label('bookStatus','設定はこの画面を閉じるまで有効です。')}
    updateSettings()
   }
  }
+ $('followOptions').hidden=!$('hubFollow').checked
  function switchMode(hub){
   if(!hub)restoreWake=!!(readyStream||opening)
   stopTurn();endDemo()
@@ -384,16 +455,25 @@
  }
  $('hubTalk').onclick=()=>switchMode(false)
  $('backHome').onclick=()=>switchMode(true)
- $('hubKeySetup').onclick=()=>{$('hubBook').close();switchMode(false);$('talkToggle').click()}
+ $('hubKeySetup').onclick=()=>{$('hubBook').close();switchMode(false);if(!standalone)$('talkToggle').click()}
  $('eraseWake').onclick=()=>{
   try{delete prefs.wakeVoice;$('eraseWake').hidden=true}
   catch{label('bookStatus','旧版の登録データを削除できませんでした。')}
  }
  $('hubMic').onclick=()=>{
-  if(job||listen){stopTurn();note('待機に戻りました');return}
-  if(!cloudOK()){openBook('settings');return}
+  if(speakingReply()&&canListen()&&!hardwareMuted){
+   const deadline=sessionDeadline,remaining=turnsLeft
+   stopTurn();clearReplyText()
+   if(deadline){sessionDeadline=deadline;turnsLeft=remaining}
+   attach(true,!!deadline)
+   return
+  }
+  if(job||listen){endListen();return}
+  if(hardwareMuted){roomLine('本体上部のボタンでマイクをオンにしてね。');return}
+  if(!canListen()){openBook('settings');return}
   attach(true)
  }
+ $('stopReply').onclick=()=>endListen()
  $('hubSend').onclick=()=>{
   const q=$('hubText').value
   if(!q.trim()||job)return
@@ -447,12 +527,14 @@
  function tickHub(){
   alarms()
   if(!enabled()){if(node)detach();return}
+  pickUpWake()
+  if(sessionDeadline&&Date.now()>=sessionDeadline&&(job||listen)){endListen('会話時間の上限です');return}
   if(body.classList.contains('toolsOpen')&&visible()&&!job&&!listen&&!$('hubText').value&&Date.now()-lastTouch>30000)showTools(false)
   dailyTick()
-  if(!visible()||job||(listen?!cloudOK():!wakeOK())||stream&&stream!==readyStream){
+  if(!visible()||job||(listen?!canListen():!wakeOK())||stream&&stream!==readyStream){
    if(node)detach()
   }else if(listen){
-   if(Date.now()>listen.until&&!listen.detector.active){detach();note('待機に戻りました',2400)}
+   if(Date.now()>=listen.until&&!listen.detector.active)endListen()
   }else if(wakeOK()&&!node&&readyStream&&!openingWake)attach(false)
   else if(node&&!wakeOK())detach()
   paint()

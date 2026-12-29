@@ -85,11 +85,13 @@ const keyword=(()=>{
   const last=conv(second,32,layers[2],3,3)
   return last.reduce((sum,x,i)=>sum+x*layers[3].weights[i],layers[3].bias[0])
  }
- function matches(audio,sensitivity){
-  const threshold=sensitivity==='careful'?6:sensitivity==='sensitive'?-1:1
-  return score(audio)>=threshold
+ // Raw classifier margins, not probabilities. Keep the old three cutoffs exact.
+ function threshold(value){
+  if(typeof value==='number'&&Number.isFinite(value))return Math.min(9,Math.max(-3,value))
+  return value==='careful'?6:value==='sensitive'?-1:1
  }
- return {matches,score}
+ function matches(audio,sensitivity){return score(audio)>=threshold(sensitivity)}
+ return {matches,score,threshold}
 })()
 function combine(frames){
  const a=new Float32Array(frames.length*320)

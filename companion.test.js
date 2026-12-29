@@ -1,6 +1,12 @@
 const assert=require('node:assert/strict')
 const {companionJournal,waveDetector}=require('node:vm').runInNewContext(require('node:fs').readFileSync('companion-core.js','utf8')+';({companionJournal,waveDetector})',{crypto:require('node:crypto').webcrypto})
 const storage={},j=companionJournal(storage),t=+new Date(2026,11,15,14),due=j.future(t)
+{
+ const disk={}
+ companionJournal(disk,true).learn('猫が好き',{},t)
+ assert.equal(companionJournal(disk,true).db.entries.length,1)
+ assert.equal(companionJournal(disk).db.entries.length,0)
+}
 const entry=j.learn('明日、面接なんだ',{},t)
 assert.equal(entry.due,due)
 assert.equal(j.learn('明日面接だよ',{},t).id,entry.id)

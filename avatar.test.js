@@ -5,11 +5,11 @@ const events=app.slice(app.indexOf('function onEvent(c,e)'),app.indexOf('functio
 const cut=app.slice(app.indexOf('function cutReply(c)'),app.indexOf('async function beginCall()'))
 const messages=[],lines=[],labels=[],acts=[],failures=[]
 let time=0
-const elements={captionMode:{},subtitle:{hidden:true,textContent:''}}
+const elements={captionMode:{},subtitle:{hidden:true,textContent:''},cutCall:{},inputCaptions:{checked:false}}
 const mock={
  performance:{now:()=>time*1000},range:(a,b,x)=>Math.min(1,Math.max(0,(x-a)/(b-a))),
  sat:x=>Math.min(1,Math.max(0,x)),prefs:{},$:id=>elements[id],phase:'live',
- captionTimer:0,clearTimeout,context:{state:'running',currentTime:0},call:null,
+ captionTimer:0,clearTimeout,context:{state:'running',currentTime:0},call:null,recordCaption(){},
  react:()=> 'jump',perform:name=>acts.push(name),roomLine:t=>labels.push(t),
  clearProgress(c){c.turn=null},resetReader(r){if(r)r.cues=[]},beginProgress(c,stage){c.turn={stage}},aiProgress(){},
  fail:t=>failures.push(t),waitAgain:()=>acts.push('end'),mode:'direct',

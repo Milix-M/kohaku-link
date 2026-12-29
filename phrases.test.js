@@ -1,7 +1,7 @@
 const assert=require("node:assert/strict"),fs=require("node:fs")
 const src=fs.readFileSync('talk.js','utf-8'), f=src.slice(src.indexOf('function phraseEnd'),src.indexOf('async function pumpSpeech'))
 const captionMode=()=>"ready",roomLine=()=>{},$=()=>({}),pumpSpeech=()=>{},react=()=>'nod'
-const run=new Function('captionMode','roomLine','$','pumpSpeech','react',f+';return speakText')(captionMode,roomLine,$,pumpSpeech,react)
+const run=new Function('captionMode','roomLine','$','pumpSpeech','react','recordCaption',f+';return speakText')(captionMode,roomLine,$,pumpSpeech,react,()=>{})
 function test(str,expected){
  const c={iro:{pending:'',jobs:[]},text:''}
  for(const ch of str)run(c,ch,false)

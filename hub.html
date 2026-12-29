@@ -1,12 +1,13 @@
 <div id="voiceHome">
  <div id="voiceLine">
   <button id="voiceAction" aria-label="音声アシスタント"><span class="pulseBars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><span id="voiceHint" role="status">準備しています</span></button>
+  <button id="stopReply" hidden aria-label="返事を止める" title="返事を止める"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="4" y="4" width="12" height="12" rx="2"/></svg></button>
   <button id="moreTools" title="メニューを開く" aria-label="メニューを開く" aria-controls="resident" aria-expanded="false">•••</button>
  </div>
  <button id="voiceNext" hidden></button>
 </div>
 <section id="resident" aria-label="こはく アシスタント">
- <div class="hubHead"><div class="hubBrand"><svg viewBox="0 0 24 24"><path d="M11 2q0 9 9 9-9 0-9 10 0-10-9-10 9 0 9-9Zm8 0v6m-3-3h6"/></svg>こはく<button id="moodButton" title="こはくの手帳を開く">穏やか</button></div><button id="hubSettings">常駐設定</button><button id="lessTools" aria-label="メニューを閉じる">×</button></div>
+ <div class="hubHead"><div class="hubBrand"><svg viewBox="0 0 24 24"><path d="M11 2q0 9 9 9-9 0-9 10 0-10-9-10 9 0 9-9Zm8 0v6m-3-3h6"/></svg>こはく<button id="moodButton" title="こはくの手帳を開く">穏やか</button></div><button id="reviewHub" title="字幕を読み返す">字幕</button><button id="hubSettings">常駐設定</button><button id="lessTools" aria-label="メニューを閉じる">×</button></div>
  <button id="hubNext" title="予定と通知を開く"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v5m10-5v5M3 11h18"/></svg><span></span><i>›</i></button>
  <div id="shortcuts">
   <button data-page="alerts"><svg viewBox="0 0 24 24"><circle cx="12" cy="14" r="8"/><path d="M12 10v4l3 2M9 2h6m2 5 3-3"/></svg>タイマー</button>
@@ -33,8 +34,9 @@
   <p id="bookTip"></p>
  </div>
  <div id="hubOptions" hidden>
+  <button id="echoSettings" hidden>端末・連携設定　›</button>
   <label><input id="hubWake" type="checkbox">「ねぇ、こはく」で呼ぶ</label>
-  <p>声の登録は不要です。呼びかけは端末内で判定します。</p>
+  <div id="tuneRow"><select id="hubAccuracy" aria-label="呼びかけの感度"><option value="normal">標準</option><option value="careful">慎重</option><option value="sensitive">反応しやすい</option><option value="custom" disabled>手動</option></select><button id="openTune">呼びかけテスト</button></div>
   <div id="apiRow" hidden><input id="assistantKey" type="password" autocomplete="off" spellcheck="false" maxlength="1024" placeholder="OpenAI API キー" aria-label="OpenAI API キー"><button id="saveAssistantKey">保存</button></div>
   <p id="hubKey"></p>
   <label><input id="hubCloud" type="checkbox">音声認識と AI 会話を有効にする</label>
@@ -45,9 +47,15 @@
   </div>
   <p id="checkReport" role="status"></p>
   <details id="voiceDetails"><summary>声・機器・その他の設定</summary>
-  <label>呼びかけの感度 <select id="hubAccuracy"><option value="normal">標準</option><option value="careful">慎重</option><option value="sensitive">反応しやすい</option></select></label>
   <button id="eraseWake" hidden>旧版で登録した声の特徴を削除</button>
-  <label><input id="hubFollow" type="checkbox">返事の後も15秒間、次の発話を受け付ける</label>
+  <label>聞き取り待ち<select id="listenLimit"><option value="7">7秒</option><option value="9">9秒</option><option value="15">15秒</option><option value="30">30秒</option></select></label>
+  <label><input id="hubFollow" type="checkbox">返事の後も会話を続ける</label>
+  <div id="followOptions">
+   <label>連続会話の上限<select id="followLimit"><option value="0">6発話</option><option value="30">30分</option><option value="60">60分</option></select></label>
+   <label>無言で終了<select id="followSilence"><option value="7">7秒</option><option value="15">15秒</option><option value="30">30秒</option><option value="60">1分</option><option value="300">5分</option></select></label>
+  </div>
+  <label><input id="voiceCues" type="checkbox" checked>聞き取り・受付・終了の合図音</label>
+  <label><input id="voiceEdge" type="checkbox" checked>会話中に画面の縁を光らせる</label>
   <label><input id="hubSpeak" type="checkbox">Irodori で読み上げる</label>
   <label><input id="hubReturn" type="checkbox">カメラで動きを検知したら今日の予定を表示</label>
   <details id="hubHardware"><summary>カメラ・マイク・スピーカーの確認</summary>
@@ -58,6 +66,15 @@
   </details>
  </div>
  <div role="status" id="bookStatus"></div>
+</dialog>
+<dialog id="tuneWake" aria-labelledby="tuneTitle">
+ <div class="hubHead"><h2 id="tuneTitle">「ねぇ、こはく」</h2><button id="tuneClose" aria-label="閉じる">×</button></div>
+ <canvas id="tuneGraph" width="640" height="184" aria-label="3秒間の検知スコアと判定ライン"></canvas>
+ <div id="tuneResult" role="status">通話せずに感度を確認します</div>
+ <label for="tuneLevel">検知ライン <output id="tuneValue"></output></label>
+ <input id="tuneLevel" type="range" min="-3" max="9" step="0.25">
+ <div class="tuneScale"><span>反応しやすい</span><span>慎重</span></div>
+ <div class="bookActions"><button id="tuneReset">標準</button><button id="tuneStart">3秒テスト</button><button id="tuneSave">保存</button></div>
 </dialog>
 <dialog id="hubRing"><b id="alarmText"></b><div class="bookActions"><button id="snooze">5分後に再通知</button><button id="ringStop">止める</button></div></dialog>
 <dialog id="proposal"><b id="proposalTitle"></b><p id="proposalText"></p><div class="bookActions"><button id="proposalCancel">見送る</button><button id="proposalAdd">追加する</button></div></dialog>

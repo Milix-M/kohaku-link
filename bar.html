@@ -2,8 +2,15 @@
 <div id="waveLive" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
 <div id="voiceState"><b id="voiceLabel" role="status"></b><small id="where"></small></div>
 <button id="startNow">今すぐ話す</button><button id="noiseNow" hidden>ノイズ除去 標準</button><button id="micToggle" hidden>ミュート</button>
+<button id="reviewCall" hidden>字幕</button><button id="cutCall" hidden>割り込む</button>
 <button id="hangVoice" hidden>待機に戻る</button><button id="offVoice">終了</button>
 </div>
+<div id="voiceFrame" aria-hidden="true"></div>
+<dialog id="captionBook" aria-labelledby="captionTitle">
+ <div class="hubHead"><h2 id="captionTitle">会話の字幕</h2><button id="captionClose" aria-label="閉じる">×</button></div>
+ <div id="captionRows" tabindex="0"></div>
+ <div class="hubHead"><button id="captionClear">消去</button><button id="captionLatest">最新へ ↓</button></div>
+</dialog>
 <div id="replyProgress" hidden>
  <div class="replyTop"><span class="replyIcon" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
  <b id="replyStep" role="status"></b><span id="replyTime"></span></div>

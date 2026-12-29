@@ -15,6 +15,25 @@ final class LinkClient {
  final String ip,id,auth;
  final boolean wan;
  final SSLSocketFactory factory;
+ private final Set<HttpsURLConnection> active=Collections.newSetFromMap(new IdentityHashMap<>());
+ private volatile boolean closed;
+ // Keep streamed responses registered until WebView closes their input.
+ void release(HttpsURLConnection c){
+  synchronized(active){if(!active.remove(c))return;}
+  c.disconnect();
+ }
+ void cancel(){
+  final List<HttpsURLConnection> pending;
+  synchronized(active){
+   closed=true;
+   if(active.isEmpty())return;
+   pending=new ArrayList<>(active);active.clear();
+  }
+  // Called from Activity lifecycle callbacks. TLS teardown can block.
+  new Thread(()->{
+   for(HttpsURLConnection c:pending)try{c.disconnect();}catch(RuntimeException ignored){}
+  },"Kohaku-disconnect").start();
+ }
  static String mac(String code,byte[] data)throws GeneralSecurityException{
   Mac m=Mac.getInstance("HmacSHA256");
   m.init(new SecretKeySpec(code.getBytes(StandardCharsets.US_ASCII),"HmacSHA256"));
@@ -91,9 +110,19 @@ final class LinkClient {
   c.setRequestProperty("Authorization",auth);if(!wan)c.setRequestProperty("X-Kohaku-Device",id);
   c.setRequestProperty("Accept-Encoding","identity");
   if(!get){c.setDoOutput(true);c.setFixedLengthStreamingMode(body.length);}
+  synchronized(active){
+   if(closed)throw new InterruptedIOException();
+   active.add(c);
+  }
   try{
-   if(!get)try(OutputStream out=c.getOutputStream()){out.write(body);}
-   c.getResponseCode();return c;
-  }catch(Exception e){c.disconnect();throw e;}
+   if(!get)try(OutputStream out=c.getOutputStream()){
+    if(closed)throw new InterruptedIOException();
+    out.write(body);
+   }
+   if(closed)throw new InterruptedIOException();
+   c.getResponseCode();
+   if(closed)throw new InterruptedIOException();
+   return c;
+  }catch(Exception e){release(c);throw e;}
  }
 }

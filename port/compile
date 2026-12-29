@@ -2,7 +2,13 @@
 set -e
 cc=x86_64-w64-mingw32-g++-posix
 if [ "$1" = link ];then
- $cc -municode -static -s obj/*.o -o irodori-kohaku.exe
+ # Link baseline objects first on non-AVX512 Windows hosts.
+ base=()
+ for obj in obj/*.o; do
+  case "$obj" in obj/avx512*.o) continue;; esac
+  base+=("$obj")
+ done
+ $cc -municode -static -s "${base[@]}" obj/avx512*.o -o irodori-kohaku.exe
  exit
 fi
 flags='-mavx2 -mf16c -mfma'

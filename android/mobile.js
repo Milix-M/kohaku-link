@@ -1,6 +1,20 @@
 $('rotation').value=Kohaku.orientation?.()||'auto'
 $('rotation').onchange=()=>Kohaku.rotate?.($('rotation').value)
+// Some Android WebViews evict the static canvas backing store while another
+// activity is foreground. A 2D context restore does not redraw its contents.
+function repairLake(){
+ const cv=$('vista')
+ if(!cv||!scene||document.hidden)return
+ const ctx=cv.getContext('2d')
+ if(ctx.isContextLost?.())return
+ const pixel=ctx.getImageData(5,5,1,1).data
+ if(pixel[0]+pixel[1]+pixel[2]<10)lakeScene(scene)
+}
+$('vista')?.addEventListener('contextrestored',()=>{if(scene)lakeScene(scene)})
+addEventListener('echo-resumed',()=>setTimeout(repairLake,350))
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)setTimeout(repairLake,450)})
 async function rpc(path,options){
+ if(window.kohakuLocal)throw Error('単体モードでは接続できません。')
  const key=Kohaku.stage(path,options.body)
  if(!key)throw Error('サーバーと接続し直してください。')
  return fetch('/rpc/'+key,{method:'GET',cache:'no-store',signal:options.signal,redirect:'error'})
@@ -20,16 +34,20 @@ async function pulse(){
  if(checking||document.hidden)return
  checking=true
  try{
-  await apiPost('hello',{})
-  if(missed){homeNote('');readKeyState();iroCheck()}
+  const res=await rpc('/hello',{body:'{}'})
+  if(!res.ok||JSON.parse(await res.text()).version!==1)throw Object.assign(new Error(),{code:res.status})
+  if(missed){window.echoLinkUp?.();homeNote('');readKeyState();iroCheck()}
   missed=0
- }catch{
+ }catch(err){
   if(++missed>=2){
    if(phase!=='off')kill()
-   homeNote('サーバーとの接続が切れました。起動状態を確認し、接続をやり直してください。')
+   window.echoLinkDown?.([401,403,409].includes(err.code)?'auth':'offline')
    $('pcBadge').textContent='サーバーに再接続中'
   }
  }finally{checking=false}
 }
-setInterval(pulse,5000)
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)pulse()})
+if(!window.kohakuLocal){
+ setInterval(pulse,5000)
+ window.addEventListener('online',pulse)
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)pulse()})
+}

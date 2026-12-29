@@ -1,6 +1,7 @@
 // Pure local commands. Model output is never run through this parser.
-function hubStore(storage){
- const key='kohakuAssistant1'
+function hubStore(storage,standalone=false){
+ // Link can include facts and conversation history in a request to the server.
+ const key=standalone?'kohakuLocalAssistant1':'kohakuAssistant1'
  const empty=()=>({alerts:[],facts:[],shopping:[],history:[],todos:[]})
  let state=empty()
  try{
@@ -43,11 +44,20 @@ function hubStore(storage){
   if(!entries.length)return days[day]+'はこのあとの予定はないよ。'
   return days[day]+'は'+entries.slice(0,4).map(x=>when(x.at).split(' ').pop()+'に'+x.label).join('、')+'。'+(entries.length>4?'ほか'+(entries.length-4)+'件だよ。':'')
  }
- function local(raw,{now=Date.now(),plans=[],weather='',forecasts=[]}={}){
+ function local(raw,{now=Date.now(),plans=[],weather='',forecasts=[],offline=false}={}){
   const q=raw.normalize('NFKC').trim().replace(/^(?:ね[えぇー][、, ]*)?こはく[、, ]*/,'').replace(/[。?!、\s]+$/,'')
-  const t=q.replace(/[、,\s]/g,'').replace(/タイマー?を?セットして$/,'タイマー')
+  let t=q.replace(/[、,\s]/g,'').replace(/タイマー?を?セットして$/,'タイマー')
   const today=new Date(now)
   let m
+  if(offline){
+   if(/^(?:こんにちは|こんばんは|おやすみ|ただいま|ありがとう|お疲れさま)$/.test(t)){
+    return ({ただいま:'おかえり！',ありがとう:'どういたしまして！',おやすみ:'おやすみ。ゆっくり休んでね。'})[t]||t+'！'
+   }
+   if(/^(?:今|いま|現在)?(?:は|の)?(?:何時(?:何分)?|なんじ|時間|時刻)(?:ですか|かな|を?教えて)?$/.test(t))t='何時'
+   if(/^(?:今日|きょう)?(?:は|の)?(?:何日|何曜日|日付)(?:ですか|かな|を?教えて)?$/.test(t))t='何日'
+   if(m=q.match(/^(.+?)(?:って|と|を)?メモして(?:おいて)?$/))return remember('facts',m[1])
+   t=t.replace(/タイマー?を?設定して$/,'タイマー')
+  }
   if(/^(今|いま)?(は)?(何時|時間を教えて|時刻)$/.test(t))return '今は'+today.getHours()+'時'+today.getMinutes()+'分だよ。'
   if(/^(今日は)?(何日|何曜日|日付)$/.test(t))return today.toLocaleDateString('ja-JP',{month:'long',day:'numeric',weekday:'long'})+'だよ。'
   const skyText=weather.includes('℃')?weather+'。':'今は天気を取得できていないよ。'
@@ -56,7 +66,7 @@ function hubStore(storage){
    return forecasts[day]||(!day?skyText:'今は天気予報を取得できていないよ。')
   }
   if(/^(今|現在)の?天気(は|を?教えて|どう)?$/.test(t))return skyText
-  if(/^(おはよう|朝のまとめ|今日のまとめ|今日の予定と天気|今日の天気と予定)$/.test(t))return (t==='おはよう'?'おはよう！ ':'')+skyText+brief(0,plans,now)+(state.todos.length?'やることは'+state.todos.length+'件だよ。':'')
+  if(/^(おはよう|朝のまとめ|今日のまとめ|今日の予定と天気|今日の天気と予定)$/.test(t))return (t==='おはよう'?'おはよう！ ':'')+(offline?'':skyText)+brief(0,plans,now)+(state.todos.length?'やることは'+state.todos.length+'件だよ。':'')
   if(m=t.match(/^(今日|明日|明後日)?の?(?:予定|スケジュール)(?:は|を教えて|教えて)?$/))return brief(Math.max(0,days.indexOf(m[1])),plans,now)
   if(/^(?:あと何分|タイマーの?残り|タイマーは|タイマーあとどれくらい)$/.test(t)){
    const a=state.alerts.find(x=>x.kind==='timer')

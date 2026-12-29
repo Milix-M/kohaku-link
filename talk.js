@@ -3,20 +3,90 @@ let phase='off',micStream,micModule,micNode,micSource,generation=0,micTicket=0,d
 let lease='',heartbeat=0,live=true,call=null,epoch=0,delayUntil=0,trial=0
 const warn=msg=>{ $('voiceIssue').textContent=msg;if(!panelTalk.open)homeNote(msg) }
 const panelTalk=$('hands')
-const wakeDetected=audio=>keyword.matches(audio,$('accuracy').value)
+let nativeWake={}
+try{nativeWake=JSON.parse(window.Kohaku?.wakeSettings?.()||'{}')}catch{}
+let hardwareMuted=!!nativeWake.muted,wakeThreshold=1
+const wakeDetected=audio=>keyword.matches(audio,wakeThreshold)
 function setSensitivity(value){
- if(!['normal','careful','sensitive'].includes(value))value='normal'
+ if(typeof value==='number'){
+  wakeThreshold=keyword.threshold(value)
+  value=({1:'normal',6:'careful','-1':'sensitive'})[wakeThreshold]||'custom'
+ }else{
+  if(!['normal','careful','sensitive'].includes(value))value='normal'
+  wakeThreshold=keyword.threshold(value)
+ }
  $('accuracy').value=$('hubAccuracy').value=value
 }
-setSensitivity(prefs.wakeSensitivity)
+setSensitivity(prefs.wakeSensitivity==='custom'?Number(prefs.wakeThreshold):prefs.wakeSensitivity)
+function saveSensitivity(value){
+ setSensitivity(value)
+ try{prefs.wakeThreshold=String(wakeThreshold);prefs.wakeSensitivity=$('hubAccuracy').value}catch{}
+ window.syncAssistantWake?.()
+}
 for(const id of ['accuracy','hubAccuracy'])$(id).onchange=()=>{
- setSensitivity($(id).value)
- try{prefs.wakeSensitivity=$(id).value}catch{}
+ saveSensitivity($(id).value)
+}
+// The visible state and Android audio focus follow a turn, not the open mic.
+let lastSignal='',lastDuck=false
+function signalVoice(state){
+ const active=!!state&&state!=='muted'
+ if(active!==lastDuck){lastDuck=active;window.echoDuck?.(active)}
+ const current=$('voiceEdge').checked?state:''
+ if(lastSignal!==current){lastSignal=current;$('voiceFrame').className=current}
+}
+function voiceTone(freq=660,at=0,level=.14){
+ if(!context||context.state!=='running')return
+ const o=context.createOscillator(),g=context.createGain(),t=context.currentTime+at
+ o.frequency.value=freq;g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(level,t+.01);g.gain.exponentialRampToValueAtTime(.0001,t+.20)
+ o.connect(g).connect(context.destination);o.start(t);o.stop(t+.21)
+}
+function voiceCue(kind){
+ if(!$('voiceCues').checked||!sound||inQuiet()||document.hidden)return
+ if(kind==='ready')voiceTone(700,0,.10)
+ if(kind==='sent')voiceTone(980,0,.06)
+ if(kind==='end'){voiceTone(580,0,.06);voiceTone(410,.09,.06)}
+}
+// Keep a rolling, in-memory log. Realtime input transcripts arrive asynchronously.
+const captionLog=[]
+function recordCaption(role,text,key=''){
+ if(!text&&!key)return
+ let row=key&&captionLog.find(x=>x.key===key)
+ if(!row){
+  row={key,role};captionLog.push(row)
+  if(captionLog.length>100)captionLog.shift()
+ }
+ row.text=String(text||'').slice(-3000)
+ if($('captionBook').open)renderCaptions()
+}
+function renderCaptions(latest=false){
+ const list=$('captionRows'),position=list.scrollTop
+ latest=latest||position+list.clientHeight>=list.scrollHeight-20
+ list.replaceChildren()
+ for(const entry of captionLog){
+  if(!entry.text)continue
+  const item=document.createElement('p'),who=document.createElement('b')
+  who.textContent=entry.role==='user'?'あなた':'こはく'
+  item.className=entry.role;item.append(who,document.createTextNode(entry.text));list.append(item)
+ }
+ if(!list.children.length)list.textContent='まだ字幕がありません'
+ list.scrollTop=latest?list.scrollHeight:position
+}
+function openCaptions(){$('captionBook').showModal();renderCaptions(true)}
+$('reviewCall').onclick=$('reviewHub').onclick=openCaptions
+$('captionClose').onclick=()=>$('captionBook').close()
+$('captionLatest').onclick=()=>renderCaptions(true)
+$('captionClear').onclick=()=>{captionLog.length=0;renderCaptions()}
+function sessionDuration(minutes){return Number(minutes)===60?3600000:1800000}
+function remainingCall(now,c,silenceMs){
+ return Math.min(c.duration-(now-c.started),silenceMs-(now-c.last))
 }
 const liveTalk=()=>phase==='live'||phase==='joining'
 const armed=()=>phase==='waiting'||liveTalk()||phase==='test'
 function setPhase(p,txt){
+ const ending=liveTalk()&&!['live','joining'].includes(p)
  endDemo();phase=p
+ if(ending)voiceCue('end')
+ signalVoice(p==='joining'?'thinking':p==='live'?'listening':'')
  if(p!=='live')clearProgress(call)
  document.body.classList.toggle('ready',phase==='off')
  document.body.classList.toggle('callActive',liveTalk()||p==='test')
@@ -33,6 +103,8 @@ function setPhase(p,txt){
  $('startNow').textContent=live?'今すぐ話す':'返事を試す'
  $('noiseNow').hidden=p!=='live'
  $('micToggle').hidden=p!=='live'
+ $('reviewCall').hidden=p!=='live'
+ $('cutCall').hidden=true
  $('micToggle').textContent='ミュート';$('micToggle').setAttribute('aria-pressed','false')
  $('hangVoice').hidden=!liveTalk()||mode!=='wake'
  $('talkToggle').querySelector('span').textContent='通話設定'
@@ -44,13 +116,14 @@ function setPhase(p,txt){
 }
 function chooseMode(m){
  mode=m;live=m!=='practice'
+ $('inputCaptions').checked=false
  for(const child of $('modeTabs').children)child.setAttribute('aria-pressed',String(child.id===m+'Mode'))
  panelTalk.querySelector('.practice').hidden=m==='direct'
  $('realBox').hidden=!live
  $('modeHint').textContent=m==='direct'?'声の登録は不要です。返事の途中でも話しかけられます。':m==='wake'?'「ねえ、こはく」と呼んで会話を始めます。待機中の呼びかけ判定はPC内で行います。':'API キー不要。「ねぇ、こはく」と呼ぶと、内蔵音声で返事をします。'
  $('noticeLive').textContent=(m==='direct'?'開始後':'呼びかけ検出後または手動開始後')+'の音声は、周囲の音を含めて OpenAI に送信されます。接続準備中の音も最大8秒分送ります。API の従量課金と音声送信を確認しました。'
  $('arm').textContent=m==='direct'?'通話を開始':live?'呼びかけを待つ':'テストを開始'
- $('footTalk').textContent=live?'最長30分。キーはこのPCのWindowsユーザーごとに保存できます。':'呼びかけの音声を外部に送りません。'
+ $('footTalk').textContent=live?'最長60分。キーはこのPCのWindowsユーザーごとに保存できます。':'呼びかけの音声を外部に送りません。'
  $('acceptTalk').checked=false
  if(!live)$('access').value=''
  warn('');setPhase('off')
@@ -72,6 +145,7 @@ function monitor(on){
  micNode?.port.postMessage(on?generation:0)
 }
 async function openMic(){
+ if(hardwareMuted)throw Error('本体上部のボタンでマイクをオンにしてね。')
  const ticket=++micTicket
  unlock()
  if(!context?.audioWorklet||!navigator.mediaDevices?.getUserMedia)throw Error('PC版の Chrome または Edge で開いてください。')
@@ -271,6 +345,15 @@ function cutReply(c){
  c.response=null;c.text='';c.pendingTranscript='';c.audioHeard=false
  clearTimeout(captionTimer);$('subtitle').textContent='';$('subtitle').hidden=true
 }
+$('cutCall').onclick=()=>{
+ const c=call
+ if(!c||phase!=='live'||c.muted)return
+ if(c.channel.readyState==='open'){
+  if(c.response&&!c.responseEnded)c.channel.send(JSON.stringify({type:'response.cancel',response_id:c.response,event_id:'kohaku-cut'}))
+  if(!c.iro)c.channel.send(JSON.stringify({type:'output_audio_buffer.clear',event_id:'kohaku-cut'}))
+ }
+ cutReply(c);c.last=Date.now();c.talking=c.think=0
+}
 async function beginCall(){
  if(phase!=='waiting'||!micStream||document.hidden||document.querySelector('dialog[open]'))return
  monitor(false);stop();perform('wink')
@@ -327,10 +410,20 @@ async function beginCall(){
  }
 }
 function onEvent(c,e){
+ if(e.type==='error'&&e.error?.event_id==='kohaku-cut')return
+ if(e.type==='error'&&e.error?.event_id==='kohaku-captions'){
+  roomLine('自分の字幕を開始できませんでした。',4500);return
+ }
  if(e.type==='error'){fail('Realtime API の接続を終了しました。キーと利用状況を確認してください。');return}
  if(e.type==='session.created'&&phase==='joining'){
   c.last=c.started=Date.now()
+  c.duration=sessionDuration($('callLimit').value)
   setPhase('live','聞いています')
+  voiceCue('ready')
+  if($('inputCaptions').checked&&c.channel.readyState==='open'){
+   c.channel.send(JSON.stringify({type:'session.update',event_id:'kohaku-captions',session:{type:'realtime',
+    audio:{input:{transcription:{model:'gpt-4o-mini-transcribe',language:'ja'}}}}}))
+  }
   c.gate.port.postMessage('ready')
   clearTimeout(captionTimer);$('subtitle').hidden=true
   if(mode==='wake'&&!c.early&&c.channel.readyState==='open'){
@@ -341,8 +434,15 @@ function onEvent(c,e){
  if(phase!=='live')return
  const now=Date.now()
  const id=e.response_id||e.response?.id
+ if(e.type==='conversation.item.input_audio_transcription.completed'){
+  recordCaption('user',e.transcript,e.item_id);return
+ }
+ if(e.type==='conversation.item.input_audio_transcription.failed'){
+  recordCaption('user','（文字起こしに失敗しました）',e.item_id);return
+ }
  if(id&&c.blocked.has(id))return
  if(e.type==='input_audio_buffer.speech_started'){
+  if($('inputCaptions').checked)recordCaption('user','',e.item_id)
   c.heard=now;c.last=now;c.duck=now+260;c.think=0
   cutReply(c);c.player.volume=.04
   if(!automatic(c))perform('nod')
@@ -350,6 +450,7 @@ function onEvent(c,e){
  }
  if(e.type==='input_audio_buffer.speech_stopped'){c.heard=0;c.last=c.think=now;beginProgress(c,'waiting');return}
  if(e.type==='response.created'){
+  c.responseEnded=false
   if(c.heard){if(id)c.blocked.add(id);return}
   const key=e.response?.metadata?.kohaku_move
   if(key&&key!==c.followup?.key){if(id)c.blocked.add(id);return}
@@ -368,6 +469,7 @@ function onEvent(c,e){
   if(!id||id===c.response)cutReply(c)
   return
  }
+ if(e.type==='response.done')c.responseEnded=true
  if(c.heard||id&&c.response&&c.response!==id)return
  if(e.type==='response.function_call_arguments.done'&&e.name==='end_conversation'||e.type==='response.done'&&e.response?.output?.some(x=>x.type==='function_call'&&x.name==='end_conversation')){
   perform('wave');waitAgain(mode==='direct'?'またね。':'またね。呼びかけ待ちに戻るね。');return
@@ -380,9 +482,10 @@ function onEvent(c,e){
  }
  if(e.type==='output_audio_buffer.started'||e.type?.includes('audio_transcript.'))aiProgress(c,'remote')
  if(e.type==='response.output_audio_transcript.delta'||e.type==='response.audio_transcript.delta'||e.type==='response.output_audio_transcript.done'){
-  c.text=(e.transcript||c.text+(e.delta||'')).slice(-105)
+  c.text=(e.transcript||c.text+(e.delta||'')).slice(-3000)
+  if(e.transcript)recordCaption('assistant',c.text,id)
   c.last=now
-  c.pendingTranscript=c.text
+  c.pendingTranscript=c.text.slice(-105)
  }
  if(['output_audio_buffer.stopped','output_audio_buffer.started','response.done'].includes(e.type)){
   c.last=now
@@ -458,11 +561,15 @@ function updateCall(c){
  window.speakingNow=!duck&&now-(c.talking||0)<190
  animateTurn(c,amp,window.speakingNow,now)
  meter(Math.max(amp,incoming*14))
- const remaining=Math.min(1800000-(now-c.started),silence-(now-c.last))
+ const remaining=remainingCall(now,c,silence)
  if(remaining<=0){
   waitAgain(mode==='direct'?'会話を終了しました。':'呼びかけ待ちに戻りました。');return
  }
- const label=remaining<6000?'あと'+Math.ceil(remaining/1000)+'秒で切断':c.muted?'マイク停止中':window.userSpeaking?'聞いています':window.speakingNow?'こはく':c.turn&&c.turn.first===null?'返事を準備中':'会話中'
+ const composing=c.turn&&c.turn.first===null
+ signalVoice(c.muted?'muted':window.userSpeaking?'listening':window.speakingNow?'speaking':composing?'thinking':'listening')
+ const cuttable=!c.muted&&!c.heard&&(window.speakingNow||composing||c.iro?.sources.size||c.iro?.processing)
+ if($('cutCall').hidden===!!cuttable)$('cutCall').hidden=!cuttable
+ const label=remaining<6000?'あと'+Math.ceil(remaining/1000)+'秒で切断':c.muted?'マイク停止中':window.userSpeaking?'聞いています':window.speakingNow?'こはく':composing?'返事を準備中':'会話中'
  if($('voiceLabel').textContent!==label)$('voiceLabel').textContent=label
 }
 document.addEventListener('visibilitychange',()=>{
@@ -491,6 +598,7 @@ function stopReady(){
  window.liveDevices()
 }
 function prepareMic(){
+ if(hardwareMuted)return Promise.resolve(null)
  if(readyStream?.getAudioTracks()[0]?.readyState==='live')return Promise.resolve(readyStream)
  if(opening)return opening
  micFailed=false
@@ -508,7 +616,7 @@ function prepareMic(){
  }).catch(()=>{
    if(id===serial)micFailed=true
    return null
- }).finally(()=>{if(id===serial){opening=null;window.liveDevices()}})
+ }).finally(()=>{if(id===serial){opening=null;window.liveDevices();if(readyStream)window.syncAssistantWake?.(true)}})
  window.liveDevices()
  return opening
 }
@@ -518,6 +626,7 @@ window.liveDevices=()=>{
  toggleDisplay('micSwitch',!!mic)
  button.disabled=phase!=='off'
  if(opening)button.textContent='取消'
+ else if(hardwareMuted)button.textContent='本体でオフ'
  else if(micFailed)button.textContent='再試行'
  const label=mic||opening?'通話を開始':'マイクをオンにして通話'
  const start=$('quickStart').querySelector('span')
@@ -525,9 +634,10 @@ window.liveDevices=()=>{
 }
 $('micSwitch').onclick=()=>{
  if(phase!=='off')return
+ if(hardwareMuted){$('deviceInfo').textContent='本体上部のボタンでマイクをオンにしてね。';return}
  homeNote('')
  $('deviceInfo').textContent=''
- if(readyStream||opening)stopReady()
+ if(readyStream||opening){stopReady();window.syncAssistantWake?.(false)}
  else {prepareMic()}
 }
 $('quickStart').onclick=()=>{
@@ -766,6 +876,7 @@ function speakText(c,extra,done){
   r.pending+=extra
   if(captionMode()==='early'){roomLine(c.text.slice(-105),18000);$('subtitle').scrollTop=$('subtitle').scrollHeight}
  }
+ if(done&&c.text)recordCaption('assistant',c.text,c.response)
  while(r.pending.length){
   const n=phraseEnd(r.pending,done)
   if(!n)break
@@ -921,7 +1032,8 @@ function disconnectClean(c){
 }
 
 setupVoices();chooseMode('direct');readKeyState()
-prepareMic();device('cam',true)
+if(!hardwareMuted&&prefs.echoMicOff!=='yes')prepareMic()
+device('cam',true)
 
 // This preview shares the same allowlist, mixer and Live2D model as a call.
 const poseChoice={expression:'shy',gesture:'wink'}

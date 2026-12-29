@@ -42,6 +42,10 @@ __pycache__/
 /linux/irodori-kohaku
 /android/base.html
 /android/assets/room.html
+/android/assets/wake-model.json
+/android/assets/chibi/
+/android/chibi/.cache/
 /android/classes/
 /android/dex/
 /android/.gradle/
+android/native-asr/.build/

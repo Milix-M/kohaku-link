@@ -11,12 +11,29 @@ section{position:relative}video{display:block;border-radius:20px;width:100%;aspe
 #tabs{display:flex;gap:4px;padding:4px;border-radius:14px;background:#12142d88;margin-bottom:12px}#tabs button{font-size:13px;padding:7px 5px;border-radius:11px;background:transparent;color:#dad5ec}#tabs [aria-pressed=true]{background:#60577c;color:#fff}
 #tip{font-size:12px;color:#c9c3df;margin-bottom:12px}input{min-width:0}small{margin:13px 0}
 @media(orientation:landscape) and (max-height:540px){body{padding:12px 20px}main{max-width:800px;display:grid;grid-template-columns:0.9fr 1.1fr;column-gap:24px;align-items:start}#intro{position:sticky;top:12px}h1{font-size:22px;margin-top:9px}p{font-size:13px;margin:0}small{margin-top:10px}summary{margin:0;padding:7px 0}form{padding:9px 12px}form input{margin:0 0 6px;padding:6px 10px}form button{padding:7px}video{max-height:58vh;margin:0}#tabs{margin-bottom:6px}#tip{margin-bottom:6px}#scan{padding:9px 10px;min-height:38px}}
+#standalone{display:flex;align-items:center;justify-content:center;gap:9px;min-height:48px;box-shadow:0 5px 25px #ffabc128}
+#standalone:active{filter:brightness(.9)}
+#phoneSetup{margin-top:10px;color:white;background:#ffffff0e;border:1px solid #ffdfef45}
+#applyProfile{box-sizing:border-box;width:min(400px,92vw);border:1px solid #ffffff29;background:#252040;color:#fff5fa;border-radius:18px;text-align:left;padding:20px}
+#applyProfile::backdrop{background:#090820bd}#applyProfile p{white-space:pre-line;margin:12px 0}
+#applyProfile div{display:flex;gap:8px}#cancelProfile{background:#ffffff16;color:white}
+#intro{padding-bottom:19px}
+h1{margin:14px 0 20px}
+#options{border-top:1px solid #fffeff2b;padding-top:18px}
+#scan{background:#665a833d;color:white;border:1px solid #e3daff60}
+#options small{margin:8px 0 0}
+@media(orientation:landscape) and (max-height:540px){
+ #intro{padding:0 6px 0 0}
+ #options{border:0;border-left:1px solid #fffeff2b;padding:0 0 0 24px}
+ #standalone{padding:9px}
+ h1{margin:12px 0 16px}
+}
 </style>
 <main>
 <div id="intro"><header><svg width="43" height="43" viewBox="0 0 44 44"><rect width="44" height="44" rx="15" fill="#ffced5"/><path fill="#51375a" d="M20 6Q21 20 34 22Q21 24 20 38Q18 24 5 22Q18 20 20 6Z"/><circle cx="32" cy="12" r="3" fill="#fff"/></svg>KOHAKU　/　LINK</header>
-<h1>こはくとつながる</h1>
-<p>外出先では Linux サーバーの接続用 QR を読み取ります。自宅の LAN では Windows・Linux のどちらも使えます。</p>
-<small>ご自身のサーバーの接続情報を使ってください。通話を始めるとマイク音声が OpenAI に送られます。OpenAI の API キーはサーバーで管理します。</small>
+<h1>こはくを始める</h1>
+<button id="standalone"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="M10 16.5h4"/></svg>この端末だけで使う</button>
+<button id="phoneSetup">スマホから設定</button>
 </div><div id="options">
 <div id="saved" hidden><strong id="savedUrl"></strong><div id="savedActions"><button id="resume">もう一度つなぐ</button><button id="clear">保存を削除</button></div></div>
 <section id="preview" hidden><video muted playsinline autoplay id="camera"></video></section>
@@ -33,11 +50,47 @@ section{position:relative}video{display:block;border-radius:20px;width:100%;aspe
 <div id="lan" hidden><label>サーバーのローカル IP<input id="ip" inputmode="decimal" placeholder="192.168.1.23" disabled required autocomplete="off"></label>
 <label>接続コード（16文字）<input id="pin" placeholder="XXXX XXXX XXXX XXXX" disabled required autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="22"></label></div>
 <button id="submitPair">接続する</button></form></details>
+<small>サーバーで通話すると、マイク音声が OpenAI に送られます。</small>
 </div>
 </main>
+<dialog id="applyProfile"><strong>この設定を使いますか？</strong><p id="profileSummary"></p>
+<div><button id="cancelProfile">やめる</button><button id="saveProfile">保存して開始</button></div></dialog>
 <script src="/jsQR.js"></script><script>
 const el=k=>document.getElementById(k),video=el('camera'),msg=el('msg')
 let feed=null,timer,busy=false
+let pendingProfile=null
+function readProfile(code){
+ stopScan()
+ try{
+  if(code.length>1200)throw Error()
+  const p=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(Uint8Array.from(atob(code.slice(6)),c=>c.charCodeAt(0))))
+  const parts=[]
+  if(p.aiEnabled===true&&typeof p.aiKey==='string'&&p.aiKey)parts.push('AI会話　未対応の発話を文字で OpenAI に送ります。利用料がかかります。')
+  if(p.weatherEnabled===true&&typeof p.city==='string'&&p.city)parts.push('週間天気　'+p.city.slice(0,40))
+  if(p.switchEnabled===true&&p.switchToken&&p.switchSecret&&(p.lightId||p.acId))parts.push('SwitchBot　'+[p.lightId?'照明':'',p.acId?'エアコン':''].filter(Boolean).join('・'))
+  if(!parts.length||Object.keys(p).some(k=>!((['aiEnabled','aiKey'].includes(k)&&p.aiEnabled===true&&p.aiKey)||(['city','weatherEnabled'].includes(k)&&p.weatherEnabled===true&&p.city)||(['switchEnabled','switchToken','switchSecret','lightId','acId'].includes(k)&&p.switchEnabled===true&&p.switchSecret&&p.switchToken&&(p.acId||p.lightId)))))throw Error()
+  el('profileSummary').textContent=parts.join('\n')
+  pendingProfile=JSON.stringify(p)
+  el('applyProfile').showModal()
+ }catch{pendingProfile=null;msg.textContent='設定用 QR を確認してください。'}
+}
+el('cancelProfile').onclick=()=>el('applyProfile').close()
+el('applyProfile').onclose=()=>{pendingProfile=null;el('profileSummary').textContent=''}
+el('saveProfile').onclick=()=>{
+ if(busy||!pendingProfile)return
+ busy=true;msg.textContent='設定を保存中…'
+ EchoDevice.scanSetup(pendingProfile);el('applyProfile').close()
+}
+addEventListener('echo-setup',e=>{
+ busy=false;msg.textContent=e.detail
+ if(!e.detail)el('standalone').click()
+})
+el('phoneSetup').onclick=()=>{
+ if(busy)return
+ if(feed){stopScan();return}
+ Kohaku.requestScan()
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&el('applyProfile').open)el('applyProfile').close()})
 function stopScan(){
  clearTimeout(timer);feed?.getTracks().forEach(t=>t.stop());feed=null;video.srcObject=null
  el('preview').hidden=true;el('scan').lastElementChild.textContent='QR コードを読み取る'
@@ -58,6 +111,10 @@ function saved(){
  el('saved').hidden=!host;el('savedUrl').textContent=host;el('scan').classList.toggle('alt',!!host)
 }
 saved()
+el('standalone').onclick=()=>{
+ if(busy)return
+ busy=true;stopScan();Kohaku.enterStandalone()
+}
 el('resume').onclick=()=>connect('','',true,true)
 el('clear').onclick=()=>{
  if(busy)return
@@ -90,9 +147,14 @@ async function connect(ip,pin,net,restore=false){
  }catch(e){msg.textContent=e.message}finally{busy=false}
 }
 el('form').onsubmit=e=>{e.preventDefault();connect(el(wan?'url':'ip').value,el(wan?'token':'pin').value,wan)}
-el('scan').onclick=async()=>{
+el('scan').onclick=()=>{
  if(busy)return
  if(feed){stopScan();return}
+ Kohaku.requestScan()
+}
+window.beginScan=async allowed=>{
+ if(busy||feed)return
+ if(!allowed){msg.textContent='カメラを使うには、アプリの設定で許可してください。';el('manual').open=true;return}
  msg.textContent='';el('manual').open=false
  try{
  feed=await navigator.mediaDevices.getUserMedia({video:{width:{ideal:640},height:{ideal:480},facingMode:{ideal:'environment'}},audio:false})
@@ -105,6 +167,7 @@ el('scan').onclick=async()=>{
    c.width=Math.min(640,video.videoWidth);c.height=Math.round(c.width*video.videoHeight/video.videoWidth)
    g.drawImage(video,0,0,c.width,c.height)
    const result=jsQR(g.getImageData(0,0,c.width,c.height).data,c.width,c.height,{inversionAttempts:'dontInvert'})
+   if(result?.data?.startsWith('KSET1|')){readProfile(result.data);return}
    if(result?.data){const parts=result.data.split('|');if(parts.length===3&&['KOH1','KOH2'].includes(parts[0])){connect(parts[1],parts[2],parts[0]==='KOH2');return}}
   }
   timer=setTimeout(read,240)
