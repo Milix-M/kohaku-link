@@ -50,6 +50,7 @@ internal class MuseLink(private val a: Main) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val store = GadgetStateStore(File(a.noBackupFilesDir, "muse"))
     private val prefs = a.getSharedPreferences("museOptions", Context.MODE_PRIVATE)
+    val pc = PcControl(a)
     private var pairing: AndroidBlePairingServer? = null
     private var afterPermission = false
     private var destroyed = false
@@ -358,6 +359,7 @@ internal class MuseLink(private val a: Main) {
         disconnect()
         unreachable = false
         store.unpair()
+        pc.revoke()
         store.clearSdkToken()
         prefs.edit().clear().apply()
         WakeService.prefs(a).edit().remove("wakeReading").apply()
@@ -454,6 +456,7 @@ internal class MuseLink(private val a: Main) {
         val owner = paired()?.pairingId ?: return
         endPairing()
         if (prefs.getString("owner", null) != owner) {
+            pc.revoke()
             WakeService.prefs(a).edit().remove("wakeReading").apply()
             prefs.edit()
                 .putString("owner", owner)
@@ -591,7 +594,8 @@ internal class MuseLink(private val a: Main) {
                 name,
                 request?.isActive == true,
                 prefs.getBoolean("remote", false),
-                prefs.getBoolean("notify", false)
+                prefs.getBoolean("notify", false),
+                pc.allowed
             )
         if (!allowed) throw CommandFailure("permission_required", "Open Kohaku and enable this control")
         val target = listener ?: throw CommandFailure("busy", "Display busy")
@@ -603,8 +607,14 @@ internal class MuseLink(private val a: Main) {
             }
             "chat.create" -> return@withContext createChat(owner, args.getString("name"), target)
         }
-        withTimeoutOrNull(8500) { target.onDeviceSkill(name, args) }
-            ?: throw CommandFailure("busy", "Display busy")
+        withTimeoutOrNull(8500) {
+            if (name != "wol" && name != "device_status") return@withTimeoutOrNull target.onDeviceSkill(name, args)
+            if (args.length() != 0) throw CommandFailure("invalid_arguments", "No arguments allowed")
+            withContext(Dispatchers.IO) pcAction@{
+                val desktop = pc.load(fromMuse = true) ?: return@pcAction PcControl.Result.DISABLED.json()
+                pc.run(desktop, wake = name == "wol").json()
+            }
+        } ?: throw CommandFailure("busy", "Display busy")
     }
 
     fun isBusy(): Boolean = request?.isActive == true

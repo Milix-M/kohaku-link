@@ -1764,6 +1764,13 @@ internal class NativeApp(private val a: Main) : NativeHost {
                 minHeight = dp(46)
                 setOnClickListener { showMuseDialog() }
             }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
+            muse.pc.load()?.let { pc ->
+                val label = if (pc.address == null) "PCの起動" else "PCの起動・状態確認"
+                addView(NativeUi.pillButton(a, label, false, 14).apply {
+                    minHeight = dp(46)
+                    setOnClickListener { showPcDialog() }
+                }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
+            }
             addView(NativeUi.pillButton(a, "スマホから設定（QR）", primary = false, radiusDp = 14).apply {
                 minHeight = dp(46)
                 setOnClickListener { showPhoneQrDialog() }
@@ -2018,6 +2025,63 @@ internal class NativeApp(private val a: Main) : NativeHost {
         d.show()
     }
 
+    private fun showPcDialog() {
+        val pc = muse.pc.load() ?: return
+        val (d, box) = makeDialog(460, 208)
+        box.setPadding(dp(16), dp(12), dp(16), dp(12))
+        val head = LinearLayout(a).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            addView(TextView(a).apply {
+                text = "PC"
+                typeface = NativeUi.uiBoldFont(a)
+                setTextColor(NativeUi.TEXT_MAIN)
+                textSize = 17f
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(NativeUi.pillButton(a, "スマホ設定").apply {
+                setOnClickListener { showPhoneQrDialog(PhoneSetup.Focus.PC) }
+            })
+            addView(NativeUi.closeButton(a) { d.dismiss() },
+                LinearLayout.LayoutParams(dp(34), dp(34)).apply { leftMargin = dp(10) })
+        }
+        addGap(box, head, 18)
+        val message = TextView(a).apply {
+            typeface = NativeUi.uiFont(a)
+            textSize = 13f
+            gravity = Gravity.CENTER
+            setTextColor(NativeUi.TEXT_ACCENT)
+        }
+        val actions = LinearLayout(a)
+        fun action(title: String, wake: Boolean) {
+            val button = NativeUi.pillButton(a, title, wake).apply {
+                minHeight = dp(48)
+                setOnClickListener {
+                    fun enable(value: Boolean) {
+                        for (i in 0 until actions.childCount) actions.getChildAt(i).isEnabled = value
+                        actions.alpha = if (value) 1f else 0.55f
+                    }
+                    enable(false)
+                    message.text = if (wake) "送信中…" else "確認中…"
+                    io.execute {
+                        val result = muse.pc.run(pc, wake)
+                        ui.post {
+                            if (!d.isShowing) return@post
+                            enable(true)
+                            message.text = result.message
+                        }
+                    }
+                }
+            }
+            actions.addView(button, LinearLayout.LayoutParams(0, -2, 1f).apply {
+                if (actions.childCount > 0) leftMargin = dp(8)
+            })
+        }
+        action("起動信号を送る", true)
+        if (pc.address != null) action("状態確認", false)
+        addGap(box, actions, 16)
+        box.addView(message)
+        d.show()
+    }
+
     private fun showMuseDialog() {
         val ms = muse.currentState()
         val mode = when {
@@ -2161,7 +2225,7 @@ internal class NativeApp(private val a: Main) : NativeHost {
                     )), 8)
                     addGap(content, NativeUi.pillButton(a, "スマホでトークンを登録（QR）", true).apply {
                         minHeight = dp(40)
-                        setOnClickListener { showPhoneQrDialog(museFocus = true) }
+                        setOnClickListener { showPhoneQrDialog(PhoneSetup.Focus.MUSE) }
                     }, 8)
                     val tokenInput = NativeUi.editField(a, "mgst_…（本体で直接入力する場合）", password = true)
                     val errView = TextView(a).apply {
@@ -2298,12 +2362,13 @@ internal class NativeApp(private val a: Main) : NativeHost {
             .put("museRemote", ms.remote)
             .put("museNotify", ms.notify)
             .put("hasMuseToken", ms.token)
+            .put("pc", muse.pc.registration().snapshot())
             .put("musePaired", ms.paired)
     }
 
     private fun validatePhonePatch(p: JSONObject): String {
         val allowed = setOf(
-            "museToken", "chatName", "videoDefault", "museVoice", "museCallMinutes", "museDirectCall", "museRemote", "museNotify",
+            "pc", "museToken", "chatName", "videoDefault", "museVoice", "museCallMinutes", "museDirectCall", "museRemote", "museNotify",
             "voiceIndex", "volume", "gainDb", "speakReplies", "duck", "cuesEnabled",
             "wakeEnabled", "wakeReading", "wakeThreshold", "listenLimitSec", "edgeEnabled", "followEnabled", "followMinutes", "followSilenceSec",
             "brightness", "brightnessMode", "autoLight", "quietEnabled", "skyMode", "orientation",
@@ -2343,6 +2408,7 @@ internal class NativeApp(private val a: Main) : NativeHost {
             if (!muse.validToken(tok)) throw IllegalArgumentException()
             lines.add("Muse SDK トークン（保存後にペアリングします）")
         }
+        if (p.has("pc")) lines.add(muse.pc.registration().propose(p.getJSONObject("pc")).summary())
         if (p.has("museVoice")) lines.add("音声認識　" + if (boolVal("museVoice")) "Muse 音声送信" else "端末内文字化")
         if (p.has("museCallMinutes")) lines.add("通話時間の上限　${intVal("museCallMinutes", setOf(5, 15, 30, 60))}分")
         if (p.has("chatName")) {
@@ -2419,6 +2485,7 @@ internal class NativeApp(private val a: Main) : NativeHost {
             if (Looper.myLooper() == Looper.getMainLooper()) muse.selectChat(name)
             else kotlinx.coroutines.runBlocking(kotlinx.coroutines.Dispatchers.Main) { muse.selectChat(name) }
         }
+        if (p.has("pc")) muse.pc.save(muse.pc.registration().propose(p.getJSONObject("pc")))
         ui.post {
             if (p.has("voiceIndex")) voiceIndex = p.getInt("voiceIndex")
             if (p.has("volume")) a.echo.volumePercent(p.getInt("volume"))
@@ -2480,14 +2547,18 @@ internal class NativeApp(private val a: Main) : NativeHost {
         }
     }
 
-    private fun showPhoneQrDialog(museFocus: Boolean = false) {
+    private fun showPhoneQrDialog(focus: PhoneSetup.Focus = PhoneSetup.Focus.DEFAULT) {
         val (d, box) = makeDialog(440, 360)
         phoneQrDialog = d
         box.addView(LinearLayout(a).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(16), dp(8), dp(12), dp(4))
             addView(TextView(a).apply {
-                text = if (museFocus) "Muse トークン登録（スマホ）" else "スマホ設定"
+                text = when (focus) {
+                    PhoneSetup.Focus.MUSE -> "Muse トークン登録（スマホ）"
+                    PhoneSetup.Focus.PC -> "PCの起動設定"
+                    else -> "スマホ設定"
+                }
                 setTextColor(NativeUi.TEXT_MAIN); setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f); typeface = NativeUi.uiBoldFont(a)
             }, LinearLayout.LayoutParams(0, -2, 1f))
             addView(NativeUi.closeButton(a) { d.dismiss() })
@@ -2513,7 +2584,7 @@ internal class NativeApp(private val a: Main) : NativeHost {
             updateDimmer()
         }
         d.show()
-        a.echo.phone.open(museFocus)
+        a.echo.phone.open(focus)
     }
 
     private fun updatePhoneQr(url: String) {

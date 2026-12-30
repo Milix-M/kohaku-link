@@ -39,6 +39,7 @@ Echo Show 5 第2世代（cronos、Android 11）向けの純 Android ネイティ
 | `kohaku.avatar` | 会話内容・感情に応じて AI が Live2D の表情・しぐさ（`expression`, `gesture`, `next_gesture`, `intensity`）を操作。会話中・通話中は自動許可。 |
 | `display.card` | メモ・リスト・予定・タイマー情報などを待機画面に固定表示（`title`, `text`, `duration_seconds`, `clear`）。`duration_seconds: 0` で閉じるまで固定表示。会話中または通知許可時に有効。 |
 | `kohaku.notify` | お知らせカード表示＋音声読み上げ（通知トグルで明示許可）。 |
+| `kohaku.wol` / `kohaku.device_status` | [登録したPCの起動・状態確認](../docs/pc-wake.md)。「スマホ設定 → 端末 → PCの起動」で登録して Muse の操作を許可します。待受中は「待受中も Muse から端末を操作」も必要です。 |
 | `kohaku.time` / `kohaku.status` / `kohaku.volume` / `kohaku.brightness` | 時刻確認・端末状態照会・音量/明るさ変更（会話中、または「待受中も Muse から端末を操作」オン時に許可）。 |
 
 - **家電操作（SwitchBot 等）・タイマー・手帳・リスト**: 端末には内蔵しないため、Muse 側の機能・スマートホーム連携スキルと `display.card` を組み合わせて利用します。

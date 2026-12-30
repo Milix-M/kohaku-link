@@ -40,7 +40,9 @@ This display does NOT guess expressions from keywords. YOU control Kohaku's Live
     private val readOnly = setOf("time", "status", "health")
     private val control = setOf("volume", "brightness", "media.control", "media.status", "chat.list", "chat.switch", "chat.create", "sound.play")
 
-    fun allowed(name: String, turn: Boolean, remote: Boolean, notify: Boolean): Boolean = when (name) {
+    @JvmOverloads
+    fun allowed(name: String, turn: Boolean, remote: Boolean, notify: Boolean, pc: Boolean = false): Boolean = when (name) {
+        "wol", "device_status" -> pc && (turn || remote)
         "avatar" -> turn || remote
         "display.card" -> turn || notify
         "notify" -> notify
@@ -96,6 +98,8 @@ This display does NOT guess expressions from keywords. YOU control Kohaku's Live
                 required = mapOf("name" to Parameter(JsonType.STRING, "Exact local name or メイン"))),
             skill("chat.create", "chat.create", "Ask for on-device confirmation to create and switch to a side chat.",
                 required = mapOf("name" to Parameter(JsonType.STRING, "Unique local name, 1-32 characters"))),
+            skill("kohaku.wol", "wol","Only on explicit request to wake the registered PC (パソコンを起動), send one Wake-on-LAN packet. SENT means sent only. Never retry or claim boot success."),
+            skill("kohaku.device_status", "device_status","Check if the registered PC responds (PCは起動してる？). Report the message. No response means unknown, never assume powered off. Does not wake the PC."),
             skill("kohaku.time", "time", "Read current date, local time and timezone on this display."),
             skill("kohaku.status", "status", "Read volume, brightness, permissions, memory, storage, OS, uptime and network state."),
             skill("kohaku.health", "health", "Get device status plus Muse transport, prewarm, call, cleanup, wake, audio and display diagnostics."),

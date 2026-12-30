@@ -116,11 +116,9 @@ final class PhoneSetup {
   }
  }
 
- void open() {
-  open(false);
- }
+ enum Focus { DEFAULT, MUSE, PC }
 
- void open(boolean museFocus) {
+ void open(Focus focus) {
   ui.post(() -> {
    if (!visible() || saving) return;
    clear();
@@ -144,7 +142,7 @@ final class PhoneSetup {
      ui.post(() -> {
       if (id != generation || !visible()) { next.close(); return; }
       server = next;
-      String targetUrl = museFocus ? next.url() + ".muse" : next.url();
+      String targetUrl = next.url() + (focus == Focus.MUSE ? ".muse" : focus == Focus.PC ? ".pc" : "");
       if (listener != null) listener.onQrReady(targetUrl);
      });
     } catch (Exception e) {
