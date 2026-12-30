@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import vm from 'node:vm'
 import {readFileSync} from 'node:fs'
 import {createDecipheriv,randomBytes,webcrypto} from 'node:crypto'
-import jsQR from './assets/jsQR.js'
+import jsQR from './tests/vendor/jsQR.js'
 
 const read=file=>readFileSync(new URL(file,import.meta.url),'utf8')
 const form=read('./phone.html'),qr=read('./qr/package/qrcode.js'),gcm=read('./qr/phone-gcm.js')
