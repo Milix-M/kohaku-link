@@ -108,3 +108,20 @@ test('playback uses the chosen speaker, releases the mouth and stops on cancel',
  assert.equal(window.voiceJaw,0)
  assert.equal(window.voiceCall,false)
 })
+test('speakParts prefetches next chunk and fires caption callback on playback start',async()=>{
+ const {local,workers,sources}=load()
+ const started=[]
+ const done=local.speakParts(['最初の文です。','次の文です。'],undefined,(part,idx)=>started.push([idx,part]))
+ assert.equal(workers[0].data.text,'最初の文です。')
+ assert.deepEqual(started,[])
+ workers[0].reply({audio:new Float32Array(24000),sampleRate:24000})
+ await new Promise(resolve=>setImmediate(resolve))
+ assert.deepEqual(started,[[0,'最初の文です。']])
+ assert.equal(workers[0].data.text,'次の文です。')
+ workers[0].reply({audio:new Float32Array(24000),sampleRate:24000})
+ sources[0].onended()
+ await new Promise(resolve=>setImmediate(resolve))
+ assert.deepEqual(started,[[0,'最初の文です。'],[1,'次の文です。']])
+ sources[1].onended()
+ await done
+})

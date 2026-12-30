@@ -1,0 +1,6 @@
+Muse support in Kohaku Link
+muse-gadget-android v0.4.0 (MIT): see core/ and media-rtc/ for notices including libopus.
+Bouncy Castle: see bcprov-jdk18on-1.87-LICENSE.md.
+Kotlin, kotlinx.coroutines & annotations (JetBrains), OkHttp & Okio (Square),
+Gson and Error Prone annotations (Google): Apache License 2.0, see core/Apache-2.0.txt.
+OkHttp public suffix list: see okhttp3/internal/publicsuffix/NOTICE.

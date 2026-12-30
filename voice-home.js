@@ -16,6 +16,7 @@ window.echoMute=muted=>{
  if(hardwareMuted===muted)return
  hardwareMuted=muted
  if(muted){
+  muse?.hangup()
   wakePending=0;stopTuning('マイクはオフです');closeCheck()
   stopTurn()
   if(phase!=='off')kill('本体のマイクはオフ')
@@ -83,6 +84,7 @@ let resumeWake=false,resumeCamera=false,cameraResumeTimer=0
 window.pauseAssistant=()=>{
  if(paused)return
  paused=true
+ muse?.pause()
  clearTimeout(cameraResumeTimer)
  resumeCamera=resumeCamera||!!(inputDevices.cam.pending||inputDevices.cam.stream)
  resumeWake=!!(enabled()&&(readyStream||opening))

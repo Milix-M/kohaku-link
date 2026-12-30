@@ -3,10 +3,12 @@
 <title>こはく Link　スマホ設定</title>
 <style>
 *{box-sizing:border-box}body{margin:0;color:#f9eff8;background:radial-gradient(ellipse at top left,#4a3658,transparent 65%),#181831;font:16px/1.6 system-ui,sans-serif;min-height:100dvh}
-main{width:min(100%,495px);margin:auto;padding:32px 20px}
+main{width:min(100%,495px);margin:auto;padding:26px 20px}
+fieldset{border:0;min-width:0;padding:0;margin:0}
 h1{font-size:25px;margin:0 0 18px}header{font-size:13px;font-weight:bold;letter-spacing:.16em;color:#ffcfd5}
 label,summary{display:block;margin:13px 0 4px;font-weight:600}input,button,select{font:inherit;border:none;border-radius:13px;width:100%;padding:12px}
 input,select{background:#171632;color:inherit;border:1px solid #85769a;margin-top:6px}
+input::placeholder{color:#b5aac9}
 select{font-weight:bold}
 button{background:linear-gradient(130deg,#ffe7bf,#ffc3d9);color:#31223b;font-weight:bold;margin-top:18px;cursor:pointer}
 details{background:#ffffff0b;margin:12px 0;border:1px solid #ffffff24;padding:12px;border-radius:15px}
@@ -14,71 +16,135 @@ summary{display:list-item;margin:0;cursor:pointer}
 p,small{font-size:14px;color:#dfd3e8;margin:8px 0}
 #note{color:#ffe2aa}canvas{width:100%;display:block;border-radius:8px;image-rendering:pixelated}#result{position:fixed;inset:0;background:#17172f;overflow:auto}
 #result>div{width:min(100%,495px,66vh);padding:16px;margin:auto;text-align:center}#result p{color:#fff4d2}
-#close{margin-top:8px}#reset{background:#ffffff14;color:white;margin-top:9px}
+#close{margin-top:8px}#reset,#fallback{background:#ffffff14;color:white;margin-top:9px}
+#reset{background:transparent;color:#e2d6e9}
+#finish{margin-top:40px;outline:0}#finish h2{color:#ffe0c3;font-size:21px;margin:0 0 10px}
+#finish p{font-size:16px;line-height:1.8}#note:empty{display:none}
+button:disabled{opacity:.65}button:active{filter:brightness(.92)}
 </style></head>
 <body><main><header>KOHAKU　/　LINK</header><h1>スマホから設定</h1>
 <form id="profile" autocomplete="off">
-<select id="mode" aria-label="使い方"><option value="local">Echo 単体で使う</option><option value="lan">自宅の LAN</option><option value="wan">サーバーに接続</option></select>
+<fieldset id="inputs">
+<small id="wifi" hidden>信頼できる自宅の Wi-Fi でのみ使ってください。</small>
+<select id="mode" aria-label="使い方"><option value="local">Echo 単体で使う</option><!-- MUSE_OPTION --><option value="lan">自宅の LAN</option><option value="wan">サーバーに接続</option></select>
+<div id="muse" hidden>
+<label>Muse SDK トークン<input id="museToken" type="password" placeholder="mgst_…" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="64"></label>
+<p>送信後、こはくで保存し、Muse アプリの「デバイス」から追加してください。</p>
+</div>
 <div id="local"><label>週間天気の地域<input id="city" maxlength="40" placeholder="市区町村名" spellcheck="false"></label>
 <details><summary>AI と自由会話</summary><label>OpenAI API キー<input type="password" id="aiKey" autocomplete="off" maxlength="300"></label>
 <p>設定すると、未対応の発話のテキストを OpenAI に送ります。API 利用料がかかります。</p></details>
 <details><summary>SwitchBot</summary>
 <label>トークン<input type="password" id="switchToken" autocomplete="off" maxlength="260"></label><label>シークレット<input type="password" id="switchSecret" autocomplete="off" maxlength="180"></label>
 <label>照明のデバイス ID<input id="lightId" maxlength="80" autocapitalize="none" spellcheck="false"></label><label>エアコンのデバイス ID<input id="acId" maxlength="80" autocapitalize="none" spellcheck="false"></label></details>
-<small>入力した項目だけ設定します。設定は QR に含まれます。周囲に見せないでください。</small></div>
+<small>入力した項目だけ変更します。</small></div>
 <div id="remote" hidden><label><span id="hostLabel"></span><input id="host" maxlength="260" autocapitalize="none" spellcheck="false"></label>
 <label><span id="keyLabel"></span><input id="code" type="password" autocomplete="off" maxlength="45"></label></div>
-<button>設定用 QR を表示</button>
-<button type="button" id="reset">入力を消去</button>
+<small id="privacy">QR にはキーも含まれます。周囲に見せないでください。</small>
+<button id="send">設定用 QR を表示</button>
 <p id="note" role="alert"></p>
-</form></main>
+<button type="button" id="fallback" hidden>代わりに設定用 QR を表示</button>
+<button type="button" id="reset">入力を消去</button>
+</fieldset>
+</form>
+<section id="finish" hidden role="status" tabindex="-1"><h2 id="status"></h2><p id="next"></p></section></main>
 <div id="result" hidden><div><p>こはくの開始画面で「QR コードを読み取る」</p><canvas id="image"></canvas>
 <button id="close">閉じて消去</button><p id="count"></p></div></div>
 <script>/* QR_LIB */</script>
+<script>/* PHONE_CRYPTO */</script>
 <script>
+;(()=>{
 const el=id=>document.getElementById(id),val=id=>el(id).value.trim()
-let timer,end
+const direct=location.protocol==='http:'
+let timer,end,key,expiry,pending
 function clean(){
  clearInterval(timer)
  el('image').width=1;el('result').hidden=true
  HTMLFormElement.prototype.reset.call(el('profile'));el('note').textContent='';mode()
+ el('fallback').hidden=true;el('privacy').hidden=direct
+}
+function finish(sent){
+ clearTimeout(expiry)
+ if(key)key.fill(0)
+ key=null
+ if(!sent)pending?.abort()
+ clean()
+ el('profile').hidden=true
+ el('status').textContent=sent?'こはくに送りました':'QR を読み直してください'
+ el('next').textContent=sent?'本体の画面で内容を確認し、設定を確定してください。':'こはくでスマホ設定を開き直し、新しい QR を読み取ってください。'
+ el('finish').hidden=false;el('finish').focus()
+}
+if(direct){
+ el('wifi').hidden=false;el('privacy').hidden=true
+ el('send').textContent='こはくに送る'
+ try{
+  const fragment=location.hash.slice(1).replace(/\.muse$/,'')
+  if(location.hash.endsWith('.muse')){
+   el('mode').value='muse'
+   if(val('mode')!=='muse')throw Error()
+   mode()
+  }
+  history.replaceState(null,'',location.pathname)
+  if(!/^[\w-]{43}$/.test(fragment))throw Error()
+  key=Uint8Array.from(atob(fragment.replace(/-/g,'+').replace(/_/g,'/')+'='),c=>c.charCodeAt(0))
+  // The Echo enforces the actual deadline, starting when it displays the QR.
+  expiry=setTimeout(()=>finish(false),300000)
+ }catch{finish(false)}
 }
 function mode(){
  const local=val('mode')==='local',lan=val('mode')==='lan'
- el('remote').hidden=local;el('local').hidden=!local
+ const muse=val('mode')==='muse'
+ el('muse').hidden=!muse;el('remote').hidden=local||muse;el('local').hidden=!local
+ el('museToken').value=''
+ el('fallback').hidden=true;el('privacy').hidden=direct
  el('hostLabel').textContent=lan?'ローカル IP':'HTTPS サーバー URL'
  el('keyLabel').textContent=lan?'接続コード':'接続トークン'
  el('host').value=el('code').value=''
 }
 function encode(){
+ if(val('mode')==='muse'){
+  const museToken=val('museToken')
+  if(!direct||!/^mgst_[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/.test(museToken))throw Error('SDK トークンを確認してください。')
+  return 'KSET1|'+btoa(JSON.stringify({museToken}))
+ }
  if(val('mode')!=='local'){
   const lan=val('mode')==='lan',ip=val('host'),token=lan?val('code').toUpperCase().replace(/[\s-]/g,''):val('code')
-  if(lan?!/^\d{1,3}(\.\d{1,3}){3}$/.test(ip)||!/^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{16}$/.test(token):
-       !/^https:\/\/[\w.-]+(:\d+)?\/?$/.test(ip)||!/^[\w-]{43}$/.test(token))throw Error('接続先と接続コードを確認してください。')
+  // Match the Echo's LinkClient before consuming the one-use session.
+  if(lan){
+   const parts=ip.split('.')
+   if(parts.length!==4||!parts.every(v=>/^(0|[1-9]\d{0,2})$/.test(v)&&+v<=255)||
+    !/^(10|192\.168|172\.(1[6-9]|2\d|3[01]))\./.test(ip))throw Error('自宅の LAN 内の IP を確認してください。')
+   if(!/^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{16}$/.test(token))throw Error('接続コードを確認してください。')
+  }else{
+   const match=/^https:\/\/((?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,62})(?::([1-9]\d{0,4}))?\/?$/.exec(ip)
+   if(!match||match[1].length>253||+match[2]>65535)throw Error('HTTPS サーバー URL を確認してください。')
+   if(!/^[\w-]{43}$/.test(token))throw Error('接続トークンを確認してください。')
+  }
   return [lan?'KOH1':'KOH2',ip,token].join('|')
  }
  const data={}
  for(const key of ['city','aiKey','switchToken','switchSecret','lightId','acId'])if(val(key))data[key]=val(key)
  if(!Object.keys(data).length)throw Error('設定する項目を入力してください。')
  if(data.city){if(data.city.length<2)throw Error('市区町村名を確認してください。');data.weatherEnabled=true}
- if(data.aiKey){if(data.aiKey.length<12)throw Error('API キーを確認してください。');data.aiEnabled=true}
+ if(data.aiKey){if(!/^[!-~]{12,}$/.test(data.aiKey))throw Error('API キーを確認してください。');data.aiEnabled=true}
  if(data.switchToken||data.switchSecret||data.lightId||data.acId){
-  if(!data.switchToken||!data.switchSecret||(!data.acId&&!data.lightId))throw Error('トークン、シークレット、デバイス ID を入力してください。')
+  if(![data.switchToken,data.switchSecret].every(v=>/^[!-~]{12,}$/.test(v||''))||(!data.acId&&!data.lightId))throw Error('トークン、シークレット、デバイス ID を確認してください。')
+  if(![data.lightId,data.acId].every(v=>/^[\w-]{0,80}$/.test(v||''))||data.lightId?.toUpperCase()===data.acId?.toUpperCase())throw Error('デバイス ID を確認してください。')
   data.switchEnabled=true
  }
- const payload='KSET1|'+btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(data))))
- if(payload.length>1100)throw Error('設定の項目を分けて読み込んでください。')
- return payload
+ return 'KSET1|'+btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(data))))
 }
 function tick(){
  const left=Math.ceil((end-Date.now())/1000)
  if(left<=0)clean()
  else el('count').textContent='あと '+left+' 秒で消去します'
 }
-el('profile').onsubmit=e=>{
- e.preventDefault()
+function showQR(){
+ if(val('mode')==='muse')return
  try{
-  const payload=encode(),qr=qrcode(0,'M')
+  const payload=encode()
+  if(payload.length>1100)throw Error('設定の項目を分けて読み込んでください。')
+  const qr=qrcode(0,'M')
   qr.addData(payload);qr.make()
   const n=qr.getModuleCount(),c=el('image')
   c.width=c.height=(n+8)*8
@@ -89,8 +155,40 @@ el('profile').onsubmit=e=>{
   end=Date.now()+120000;tick();timer=setInterval(tick,500)
  }catch(ex){el('note').textContent=ex.message||'QR を作成できませんでした。'}
 }
+async function send(){
+ if(pending||!key)return
+ let plain
+ try{
+  plain=new TextEncoder().encode(encode())
+  if(plain.length>4096)throw Error('設定の項目を分けて送信してください。')
+ }catch(ex){el('note').textContent=ex.message;return}
+ el('inputs').disabled=true;el('send').textContent='送信中…';el('note').textContent=''
+ pending=new AbortController()
+ const timeout=setTimeout(()=>pending.abort(),10000)
+ try{
+  const iv=crypto.getRandomValues(new Uint8Array(12))
+  const encrypted=window.kohakuEncrypt(key,iv,plain)
+  const body=new Uint8Array(iv.length+encrypted.length)
+  body.set(iv);body.set(encrypted,iv.length)
+  const reply=await fetch(location.pathname,{method:'POST',headers:{'Content-Type':'application/octet-stream'},
+   body,credentials:'omit',redirect:'error',signal:pending.signal})
+  if(reply.status!==202||!key)throw Error()
+  finish(true)
+ }catch{
+  if(!key)return
+  el('note').textContent='こはくの画面を確認してください。届いていない場合は、同じ Wi-Fi で再送するか、新しい QR を読み直してください。'
+  if(val('mode')!=='muse'){el('fallback').hidden=false;el('privacy').hidden=false}
+ }finally{
+  plain.fill(0)
+  clearTimeout(timeout);pending=null
+  el('inputs').disabled=false;el('send').textContent='こはくに送る'
+ }
+}
+el('profile').onsubmit=e=>{e.preventDefault();return direct?send():showQR()}
+el('fallback').onclick=showQR
 el('mode').onchange=mode
 el('close').onclick=el('reset').onclick=clean
-addEventListener('pagehide',clean)
+addEventListener('pagehide',()=>{if(key)finish(false);else clean()})
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&!el('result').hidden)clean()})
+})()
 </script></body></html>

@@ -59,7 +59,7 @@ function echoAction(raw){
  let result=null
  const el=id=>document.getElementById(id)
  function show(text){
-  if(el('echoPanel')?.open)el('echoFeedback').textContent=text
+  if(el('echoPanel')?.open||el('unifiedSettings')?.open)el('echoFeedback').textContent=text
   else if(typeof roomLine==='function')roomLine(text,4500)
  }
  addEventListener('echo-setting-result',e=>{
@@ -146,7 +146,7 @@ function echoAction(raw){
  const text=(id,v)=>{el(id).textContent=v}
  let timer,overlayTime=0
  function refresh(){
-  if(!box.open)return
+  if(!box.open&&!el('unifiedSettings')?.open)return
   const d=state(),w=wake()
   el('epBoot').checked=!!w.boot;el('epBackground').checked=!!w.background
   el('epOverlay').hidden=!!w.overlay||(!w.boot&&!w.background)
@@ -162,6 +162,7 @@ function echoAction(raw){
    'こはく Link　'+d.version
   ].join('\n'))
  }
+ window.echoRefresh=refresh
  window.echoPanel=()=>{
   if(box.open)return
   text('echoFeedback','');box.showModal();box.scrollTop=0;refresh()

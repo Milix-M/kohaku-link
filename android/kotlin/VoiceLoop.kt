@@ -1,0 +1,275 @@
+package jp.kohaku.roomlink
+
+import android.Manifest
+import android.content.Context
+import android.media.AudioFormat
+import android.media.AudioRecord
+import android.media.MediaRecorder
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.util.Log
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.math.*
+
+/**
+ * Native 16 kHz foreground microphone loop:
+ *  - Standby wake-word detection ("ねぇ、こはく") via WakeDetector
+ *  - Utterance endpoint capture (normalized + padded <= 8 s) for Muse voice or local chibi-asr
+ *  - 3-second sensitivity calibration trace
+ */
+internal class VoiceLoop(private val context: Context) {
+    interface Listener {
+        fun onWakeDetected()
+        fun onListenTick(secondsLeft: Int)
+        fun onUtterance(pcm16k: ShortArray)
+        fun onListenEnded(reason: String)
+        fun onTuneFrame(level: Float, score: Float?)
+        fun onTuneFinished()
+    }
+
+    enum class Mode { STOPPED, WAKE, LISTEN, TUNE }
+
+    private val ui = Handler(Looper.getMainLooper())
+    private val gen = AtomicInteger(0)
+    @Volatile var mode: Mode = Mode.STOPPED
+        private set
+    @Volatile var threshold: Double = 1.0
+    @Volatile var listenTimeoutSec: Int = 9
+    @Volatile var wakeEnabled: Boolean = true
+    @Volatile var listener: Listener? = null
+
+    private var worker: Thread? = null
+    @Volatile private var suppressUntilMs: Long = 0L
+
+    // Endpoint state for LISTEN mode
+    @Volatile private var listenDeadlineMs: Long = 0L
+    @Volatile private var listenRequestSeq: Int = 0
+    @Volatile private var tuneFrames: Int = 0
+
+    fun suppress(ms: Long) {
+        suppressUntilMs = maxOf(suppressUntilMs, SystemClock.elapsedRealtime() + ms)
+    }
+
+    fun startWake() {
+        if (!wakeEnabled) {
+            stop()
+            return
+        }
+        mode = Mode.WAKE
+        ensureThread()
+    }
+
+    fun startListen(timeoutSec: Int = listenTimeoutSec) {
+        listenTimeoutSec = timeoutSec
+        listenDeadlineMs = SystemClock.elapsedRealtime() + timeoutSec * 1000L
+        listenRequestSeq++
+        mode = Mode.LISTEN
+        ensureThread()
+    }
+
+    fun startTune() {
+        tuneFrames = 0
+        mode = Mode.TUNE
+        ensureThread()
+    }
+
+    fun stop() {
+        mode = Mode.STOPPED
+        gen.incrementAndGet()
+        worker = null
+    }
+
+    @Synchronized
+    private fun ensureThread() {
+        if (worker?.isAlive == true) return
+        if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) return
+        if (WakeService.muted(context)) return
+        val epoch = gen.incrementAndGet()
+        val t = Thread({ loop(epoch) }, "Kohaku-Mic")
+        worker = t
+        t.start()
+    }
+
+    private fun loop(epoch: Int) {
+        var audio: AudioRecord? = null
+        try {
+            val wake = WakeDetector.load(context)
+            val rate = 16000
+            val min = AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
+            if (min <= 0 || gen.get() != epoch) return
+            audio = AudioRecord(
+                MediaRecorder.AudioSource.VOICE_RECOGNITION,
+                rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT,
+                maxOf(min * 2, 6400)
+            )
+            if (audio.state != AudioRecord.STATE_INITIALIZED || gen.get() != epoch) return
+            audio.startRecording()
+            if (audio.recordingState != AudioRecord.RECORDSTATE_RECORDING) return
+
+            val frame = ShortArray(WakeDetector.FRAME)
+            var filled = 0
+            var ticks = 0
+
+            // Utterance endpoint variables
+            var epSeq = -1
+            var epBase = 0.002
+            var epActive = false
+            var epLoud = 0
+            var epQuiet = 0
+            var epCount = 0
+            val epAudio = ArrayList<ShortArray>(420)
+            var lastSecReported = -1
+
+            fun resetEndpoint() {
+                epBase = 0.002
+                epActive = false
+                epLoud = 0
+                epQuiet = 0
+                epCount = 0
+                epAudio.clear()
+                lastSecReported = -1
+            }
+
+            while (gen.get() == epoch && mode != Mode.STOPPED) {
+                val n = audio.read(frame, filled, frame.size - filled, AudioRecord.READ_BLOCKING)
+                if (n <= 0) break
+                filled += n
+                if (filled < frame.size) continue
+                filled = 0
+                if (++ticks % 25 == 0 && WakeService.muted(context)) break
+
+                val now = SystemClock.elapsedRealtime()
+                val curMode = mode
+
+                if (curMode == Mode.TUNE) {
+                    var pwr = 0.0
+                    for (s in frame) { val v = s / 32768.0; pwr += v * v }
+                    val lvl = sqrt(pwr / frame.size).toFloat()
+                    val sc = wake.feed(frame)
+                    val scoreVal = if (sc.isFinite()) sc.toFloat() else null
+                    ui.post { listener?.onTuneFrame(lvl, scoreVal) }
+                    tuneFrames++
+                    if (tuneFrames >= 150) {
+                        val silence = ShortArray(WakeDetector.FRAME)
+                        for (k in 0 until 32) {
+                            val tailSc = wake.feed(silence)
+                            if (tailSc.isFinite()) {
+                                val f = tailSc.toFloat()
+                                ui.post { listener?.onTuneFrame(0f, f) }
+                            }
+                        }
+                        wake.reset()
+                        mode = if (wakeEnabled) Mode.WAKE else Mode.STOPPED
+                        ui.post { listener?.onTuneFinished() }
+                    }
+                    continue
+                }
+
+                if (now < suppressUntilMs) {
+                    wake.reset()
+                    resetEndpoint()
+                    continue
+                }
+
+                if (curMode == Mode.WAKE) {
+                    resetEndpoint()
+                    val sc = wake.feed(frame)
+                    if (sc >= threshold) {
+                        wake.reset()
+                        ui.post { listener?.onWakeDetected() }
+                    }
+                } else if (curMode == Mode.LISTEN) {
+                    if (epSeq != listenRequestSeq) {
+                        epSeq = listenRequestSeq
+                        wake.reset()
+                        resetEndpoint()
+                    }
+                    var power = 0.0
+                    for (s in frame) { val v = s / 32768.0; power += v * v }
+                    val level = sqrt(power / frame.size)
+                    val above = level > maxOf(if (epActive) 0.004 else 0.007, epBase * (if (epActive) 1.95 else 3.15))
+                    if (!epActive && !above) epBase += (minOf(0.04, level) - epBase) * 0.044
+                    epAudio.add(frame.copyOf())
+                    if (!epActive) {
+                        if (epAudio.size > 12) epAudio.removeAt(0)
+                        epCount = if (above) epCount + 1 else maxOf(0, epCount - 1)
+                        if (epCount >= 3) { epActive = true; epLoud = epCount }
+                        val left = maxOf(0, ((listenDeadlineMs - now + 999) / 1000).toInt())
+                        if (left != lastSecReported) {
+                            lastSecReported = left
+                            ui.post { listener?.onListenTick(left) }
+                        }
+                        if (now >= listenDeadlineMs) {
+                            resetEndpoint()
+                            mode = if (wakeEnabled) Mode.WAKE else Mode.STOPPED
+                            ui.post { listener?.onListenEnded("待機に戻りました") }
+                        }
+                    } else {
+                        if (above) epLoud++
+                        epQuiet = if (above) 0 else epQuiet + 1
+                        val speechFrames = epAudio.size - epQuiet
+                        if (speechFrames * WakeDetector.FRAME > 16000 * 8) {
+                            resetEndpoint()
+                            mode = if (wakeEnabled) Mode.WAKE else Mode.STOPPED
+                            ui.post { listener?.onListenEnded("8秒以内で話してね。") }
+                            continue
+                        }
+                        if (epQuiet >= 46 || epAudio.size >= 400) {
+                            val ready = epLoud >= 7
+                            val trimFrames = maxOf(0, epAudio.size - maxOf(0, epQuiet - 6))
+                            val pcm = if (ready && trimFrames > 0) prepareUtterance(epAudio, trimFrames) else null
+                            resetEndpoint()
+                            mode = if (wakeEnabled) Mode.WAKE else Mode.STOPPED
+                            if (pcm != null) {
+                                ui.post { listener?.onUtterance(pcm) }
+                            } else {
+                                ui.post { listener?.onListenEnded("聞き取れませんでした。") }
+                            }
+                        }
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            Log.w("KohakuMic", "Mic loop ended: " + e.javaClass.simpleName)
+        } finally {
+            if (audio != null) {
+                runCatching { audio.stop() }
+                runCatching { audio.release() }
+            }
+        }
+    }
+
+    private fun prepareUtterance(frames: List<ShortArray>, countFrames: Int): ShortArray {
+        val maxSamples = 16000 * 8
+        val rawLen = minOf(countFrames * WakeDetector.FRAME, maxSamples)
+        val pad = minOf(3200, maxOf(0, (maxSamples - rawLen) / 2))
+        val len = minOf(rawLen, maxSamples - pad * 2)
+        var peak = 0f
+        var idx = 0
+        for (f in 0 until countFrames) {
+            val row = frames[f]
+            for (j in row.indices) {
+                if (idx >= len) break
+                val a = abs(row[j] / 32768f)
+                if (a > peak) peak = a
+                idx++
+            }
+            if (idx >= len) break
+        }
+        val gain = if (peak >= 0.015f && peak < 0.5f) minOf(4.5f, 0.75f / peak) else 1f
+        val out = ShortArray(len + pad * 2)
+        idx = 0
+        for (f in 0 until countFrames) {
+            val row = frames[f]
+            for (j in row.indices) {
+                if (idx >= len) break
+                val v = ((row[j] / 32768f) * gain).coerceIn(-1f, 1f)
+                out[pad + idx] = (v * 32767f).roundToInt().toShort()
+                idx++
+            }
+            if (idx >= len) break
+        }
+        return out
+    }
+}

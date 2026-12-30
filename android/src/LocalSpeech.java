@@ -1,68 +1,75 @@
 package jp.kohaku.roomlink;
 
 import android.content.res.AssetManager;
-import android.util.Base64;
+import android.util.Log;
 import java.nio.charset.StandardCharsets;
-import org.json.JSONObject;
+import java.text.Normalizer;
 
-// One utterance at a time. JS bridge calls arrive off the UI thread, while the
-// activity changes modes on the UI thread. A busy/missing backend uses Wasm.
-final class LocalSpeech {
- private static final int MAX_BYTES=16000*8*2;
- private static native byte[] recognize(AssetManager assets,byte[] pcm);
- private static final class Native {
-  static final boolean available=load();
-  private static boolean load(){
-   // This optional armeabi-v7a build uses ARMv8 AArch32 instructions.
-   if(!"cronos".equals(android.os.Build.DEVICE))return false;
-   try{System.loadLibrary("kohaku_asr");return true;}
-   catch(UnsatisfiedLinkError|SecurityException unavailable){return false;}
+/** Direct JNI wrapper for ARMv7 NEON chibi-asr, chibi-yomi, and chibi-tts. */
+public final class LocalSpeech {
+ private static final boolean AVAILABLE = load();
+
+ private static boolean load() {
+  try {
+   System.loadLibrary("kohaku_asr");
+   return true;
+  } catch (UnsatisfiedLinkError | SecurityException e) {
+   Log.w("KohakuSpeech", "Native speech library unavailable: " + e.getClass().getSimpleName());
+   return false;
   }
  }
- private final Main activity;
- private boolean enabled,busy;
- private int pending;
 
- LocalSpeech(Main activity){this.activity=activity;}
-
- synchronized void enable(boolean active){
-  enabled=active;
-  if(!active)pending=0;
- }
- synchronized void cancel(int id){
-  if(pending==id)pending=0;
- }
- synchronized boolean start(int id,String pcm){
-  if(!enabled||busy||id<=0||pcm==null||pcm.isEmpty()||pcm.length()>4*((MAX_BYTES+2)/3)
-     ||pcm.length()%4!=0||!Native.available)return false;
-  pending=id;
-  busy=true;
-  new Thread(()->{
-   String text=decode(pcm);
-   activity.runOnUiThread(()->finish(id,text));
-  },"Kohaku-ASR").start();
-  return true;
+ public static boolean isAvailable() {
+  return AVAILABLE;
  }
 
- private String decode(String pcm){
-  try{
-   byte[] samples=Base64.decode(pcm,Base64.NO_WRAP);
-   if(samples.length==0||samples.length>MAX_BYTES||samples.length%2!=0)return null;
-   byte[] result=recognize(activity.getAssets(),samples);
-   return result==null?null:new String(result,StandardCharsets.UTF_8);
-  }catch(RuntimeException|UnsatisfiedLinkError error){return null;}
- }
- private void finish(int id,String text){
-  synchronized(this){
-   // Keep the slot busy even on cancellation until native code returns. A
-   // reloaded document may reuse the same JS request numbers.
-   busy=false;
-   if(pending!=id||!enabled)return;
-   pending=0;
+ private static native byte[] recognize(AssetManager assets, byte[] pcmLittleEndian);
+ private static native boolean warmTts(AssetManager assets);
+ private static native short[] synthesize(AssetManager assets, byte[] utf8Nfkc, int voiceIndex);
+
+ public static boolean warm(AssetManager assets) {
+  if (!AVAILABLE || assets == null) return false;
+  try {
+   return warmTts(assets);
+  } catch (Throwable t) {
+   Log.w("KohakuSpeech", "warmTts failed: " + t.getClass().getSimpleName());
+   return false;
   }
-  if(!activity.standalone||!activity.foreground||activity.isFinishing()||activity.isDestroyed()
-     ||!(Main.BASE+"room").equals(activity.view.getUrl()))return;
-  String value=text==null?"null":JSONObject.quote(text);
-  activity.view.evaluateJavascript("window.kohakuLocal?.nativeResult("+id+","+value+")",null);
+ }
+
+ public static short[] speak(AssetManager assets, String text, int voiceIndex) {
+  if (!AVAILABLE || assets == null || text == null) return null;
+  String normalized = Normalizer.normalize(text, Normalizer.Form.NFKC).trim();
+  if (normalized.isEmpty()) return null;
+  byte[] utf8 = normalized.getBytes(StandardCharsets.UTF_8);
+  if (utf8.length == 0 || utf8.length > 2048) return null;
+  try {
+   long t0 = android.os.SystemClock.elapsedRealtime();
+   short[] pcm = synthesize(assets, utf8, voiceIndex);
+   long ms = android.os.SystemClock.elapsedRealtime() - t0;
+   Log.i("KohakuSpeech", "tts chars=" + normalized.length() + " samples=" + (pcm == null ? 0 : pcm.length) + " ms=" + ms);
+   return pcm;
+  } catch (Throwable t) {
+   Log.w("KohakuSpeech", "synthesize failed: " + t.getClass().getSimpleName());
+   return null;
+  }
+ }
+
+ public static String transcribe(AssetManager assets, short[] pcm16k) {
+  if (!AVAILABLE || assets == null || pcm16k == null || pcm16k.length == 0) return null;
+  int len = Math.min(pcm16k.length, 16000 * 8);
+  byte[] le = new byte[len * 2];
+  for (int i = 0; i < len; i++) {
+   short s = pcm16k[i];
+   le[i * 2] = (byte) (s & 0xFF);
+   le[i * 2 + 1] = (byte) ((s >>> 8) & 0xFF);
+  }
+  try {
+   byte[] out = recognize(assets, le);
+   return out == null ? null : new String(out, StandardCharsets.UTF_8).trim();
+  } catch (Throwable t) {
+   Log.w("KohakuSpeech", "recognize failed: " + t.getClass().getSimpleName());
+   return null;
+  }
  }
 }

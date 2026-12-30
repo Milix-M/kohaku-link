@@ -1,7 +1,8 @@
 /* The clock and a single voice prompt are the default. */
 #voiceHome{display:none}
 body.room.ready.hubHome:not(.toolsOpen) :is(#resident,#dock){display:none!important}
-body.room.ready.hubHome:not(.toolsOpen) #voiceHome{display:flex;flex-direction:column;align-items:flex-start;gap:10px;position:relative;pointer-events:auto;z-index:6;max-width:100%}
+/* Keep the standby buttons above the avatar and below the room's night dimmer. */
+body.room.ready.hubHome:not(.toolsOpen) #voiceHome{display:flex;flex-direction:column;align-items:flex-start;gap:10px;position:relative;pointer-events:auto;z-index:3;max-width:100%}
 body.room.ready.hubHome:not(.toolsOpen) #homeColumn{
  left:7%;width:43%;top:6%;bottom:6%;justify-content:center;align-items:flex-start;gap:clamp(18px,5vh,42px)
 }

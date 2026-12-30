@@ -1,0 +1,41 @@
+#musePanel,#museLive,#museCard{box-sizing:border-box;color:#fff5fa;font:15px/1.5 var(--ui);border-radius:22px;background:#23223f;border:1px solid #ffffff38;box-shadow:0 12px 44px #0706224a;text-align:left}
+#musePanel{width:min(490px,94vw);max-height:93dvh;padding:0;overflow:auto;pointer-events:auto}
+#musePanel::backdrop{background:#09091eae}
+#musePanel [hidden],#museLive[hidden],#museCard[hidden],#dock #museOpen[hidden]{display:none!important}
+#musePanel .mHead,#museCard header{display:flex;align-items:center;gap:12px;position:sticky;top:0;background:#23223f;z-index:1;padding:12px 20px;border-bottom:1px solid #ffffff21}
+#museTitle{color:inherit;margin:0;font-size:22px}
+#museStatus,#musePhase{color:#fedac9;font-size:14px}
+#musePanel .mBody{padding:16px 20px 18px}
+#musePanel .mRow{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #ffffff24;min-height:48px;padding:7px 0;gap:8px;font-size:14px}
+#musePanel button,#museLive button,#museCard button,#musePanel select,#musePanel input{border:1px solid #ffffff32;border-radius:13px;background:#3b395a;color:inherit;text-decoration:none;min-height:40px;padding:7px 12px;font:inherit;cursor:pointer;margin:0}
+#musePanel select{font-size:13px;max-width:65%}
+#musePanel input[type=checkbox]{width:22px;height:22px;accent-color:#ffcccf}
+#musePanel #museToken{width:100%;cursor:text;background:#161731}
+#musePanel #museToken::placeholder{color:#d5c6df}
+#musePanel #museClose,#museCard #museDismiss{margin-left:auto;font-size:24px;line-height:1;min-width:40px;border:0;background:transparent}
+#musePanel button:disabled{opacity:.5}
+#musePanel button:active,#museLive button:active{filter:brightness(1.25)}
+#musePanel .mPrimary,#museLive #museEnd{background:linear-gradient(120deg,#ffe5c2,#ffbfd4);color:#31243e;font-weight:600}
+#musePanel #musePhone,#musePanel #musePair,#musePanel #museForget{width:100%;min-height:46px}
+#musePanel #museForget{margin-top:8px}
+#musePanel p{margin:10px 0 14px;color:#e0d6ed;line-height:1.5;font-size:14px}
+#musePanel #museError{color:#ffdbad}
+#musePanel p:empty{display:none}
+#musePanel summary{padding:10px 0;cursor:pointer}
+#museName{font-size:23px;color:#ffdfbd}
+#musePanel .mActions,#museLive .mActions{display:flex;gap:8px;flex-wrap:wrap}
+#musePanel .mActions button,#museLive .mActions button{flex:1;white-space:nowrap;min-height:44px}
+#dock #museOpen{color:#ffdaaf}
+#dock #museOpen.online::before{content:'';display:block;width:7px;height:7px;border-radius:50%;background:#95e6cc}
+body.musePhotos #resident #hubEntry #cameraAsk{display:flex!important}
+body.museCalling #voiceHome{visibility:hidden;pointer-events:none!important}
+#museLive,#museCard{position:fixed;z-index:11;pointer-events:auto;left:5%;width:min(42vw,425px);padding:14px}
+#museLive{bottom:6%}
+#museLive>div:first-child{display:flex;gap:10px;align-items:center;margin-bottom:8px}
+#museCard{left:auto;right:4%;top:5%;padding:0;max-height:68vh;overflow:auto}
+#museCard header{font-weight:600;color:#ffdec7;padding:4px 12px 4px 16px}
+#museCard p{margin:12px 16px 16px;white-space:pre-wrap;overflow-wrap:anywhere}
+@media(orientation:portrait){
+ #museLive,#museCard{width:90%;left:5%}
+ #dock:has(#museOpen:not([hidden])) button{padding-inline:6px;font-size:12px}
+}

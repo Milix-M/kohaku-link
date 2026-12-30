@@ -1,4 +1,5 @@
 from pathlib import Path as P
+import os
 P('assets/wake-model.json').write_bytes(P('../wake-weights.json').read_bytes())
 s=P('base.html').read_text()
 def change(a,b):
@@ -48,9 +49,16 @@ change('if(c.player.volume!==volume)c.player.volume=volume','if(c.player.volume!
 change('c.pc.close();c.player.pause();','c.echoLevel?.disconnect();c.pc.close();c.player.pause();')
 change("function showIro(){","function showIro(){\n if(window.kohakuLocal)return")
 change("function endDemo(){","function endDemo(){\n window.kohakuLocal?.stopPreview()")
-change('<!-- Device link -->','<button id="unlink">接続を解除</button>')
+change('<!-- Device link -->','''<button id="phoneSetup"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="3"/><path d="M10 18h4"/></svg>スマホ設定</button><button id="unlink">接続を解除</button>''')
+if os.environ.get('KOHAKU_MUSE')=='1':
+ change('<button id="phoneSetup">','<button id="museOpen" hidden>Muse</button><button id="phoneSetup">')
+ change('<dialog id="devicePanel"',P('muse/room.html').read_text()+'<dialog id="devicePanel"')
+ change('</style>',P('muse/room.css').read_text()+'</style>')
+ change('window.hubReturnToRoom=()=>{',P('muse/policy.js').read_text()+'\n'+P('muse/room.js').read_text()+'\nwindow.hubReturnToRoom=()=>{')
+change('setInterval(tickHub,500);paint()',P('echo-unified.js').read_text()+'\nsetInterval(tickHub,500);paint()')
+change('<body class="room">','<script defer src="/phone-setup.js"></script><body class="room">')
 change('<div id="keyEntry">','''<div id="ttsBox"><div id="pcBadge">PC に接続中</div><div id="sayRow"><input id="phrase" maxlength="48" aria-label="読み上げる文章" placeholder="PC で合成する文章を入力"><button id="readLine">読み上げ</button></div></div><div id="keyEntry">''')
-change('</style>','\n'.join(P(name+'.css').read_text() for name in ['mobile','echo-device','echo-online'])+'</style>')
+change('</style>','\n'.join(P(name+'.css').read_text() for name in ['mobile','echo-device','echo-online','echo-unified'])+'</style>')
 change('const res=await fetch(\'/\'+path','const res=await rpc(\'/\'+path')
 change("const req=await fetch('/iro/say'","const req=await rpc('/iro/say'")
 change("$('paceIro').hidden=!local","$('paceIro').hidden=!local;$('sayRow').hidden=!local;$('readLine').disabled=iroState!=='ready'")

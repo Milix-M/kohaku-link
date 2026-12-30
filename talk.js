@@ -55,7 +55,7 @@ function recordCaption(role,text,key=''){
   row={key,role};captionLog.push(row)
   if(captionLog.length>100)captionLog.shift()
  }
- row.text=String(text||'').slice(-3000)
+ row.text=String(text||'').slice(-12000)
  if($('captionBook').open)renderCaptions()
 }
 function renderCaptions(latest=false){

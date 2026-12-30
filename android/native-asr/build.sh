@@ -36,8 +36,60 @@ def edit(file,needle,replacement):
     assert text.count(needle)==1
     file.write_text(text.replace(needle,replacement))
 edit(base/'asr/Cargo.toml','["cdylib", "rlib"]','["staticlib"]')
+edit(base/'asr/Cargo.toml','chibi-core.workspace = true','chibi-core.workspace = true\nchibi-tts = { path = "../tts" }\nchibi-yomi = { path = "../yomi" }')
+# Route all chibi-tts / chibi-yomi Q4 matrix multiplies to our 4-thread ARMv7 NEON kohaku_linear kernel
+# instead of the single-threaded scalar Rust Q4::tile fallback.
+edit(base/'core/src/integer.rs',
+     'let integer = built && matches!(w, Weights::Q4(_)) && inputs.is_multiple_of(BLOCK);',
+     'let _ = (built, outputs, inputs); let integer = false;')
+# Route chibi-tts attention softmax through NEON kohaku_expsum.
+edit(base/'tts/src/ops.rs',
+     '''#[cfg(not(all(target_arch = "wasm32", target_feature = "simd128")))]
+pub fn softmax(row: &mut [f32], scale: f32) {
+    let top = row.iter().copied().fold(f32::NEG_INFINITY, f32::max);
+    let mut total = 0.0;
+    for v in row.iter_mut() {
+        *v = exp_negative((*v - top) * scale);
+        total += *v;
+    }
+    let inverse = 1.0 / total;
+    for v in row.iter_mut() {
+        *v *= inverse;
+    }
+}''',
+     '''#[cfg(not(all(target_arch = "wasm32", target_feature = "simd128")))]
+pub fn softmax(row: &mut [f32], scale: f32) {
+    if row.len() >= 4 {
+        unsafe extern "C" {
+            fn kohaku_expsum(row: *mut f32, count: usize, scale: f32, store: i32, top: *mut f32) -> f32;
+        }
+        let mut top = 0.0f32;
+        let n = row.len();
+        let mut total = unsafe { kohaku_expsum(row.as_mut_ptr(), n, scale, 1, &mut top) };
+        for v in row[n / 4 * 4..].iter_mut() {
+            let e = exp_negative((*v - top) * scale);
+            *v = e;
+            total += e;
+        }
+        let inverse = 1.0 / total;
+        for v in row.iter_mut() {
+            *v *= inverse;
+        }
+        return;
+    }
+    let top = row.iter().copied().fold(f32::NEG_INFINITY, f32::max);
+    let mut total = 0.0;
+    for v in row.iter_mut() {
+        *v = exp_negative((*v - top) * scale);
+        total += *v;
+    }
+    let inverse = 1.0 / total;
+    for v in row.iter_mut() {
+        *v *= inverse;
+    }
+}''')
 with (base/'asr/src/lib.rs').open('a') as f:
-    f.write('\n'+Path('recognize.rs').read_text())
+    f.write('\n'+Path('recognize.rs').read_text()+'\n'+Path('speech.rs').read_text())
 needle='    let mut y = repeated(bias, rows, outputs);'
 edit(base/'core/src/linear.rs',needle,needle+'\n'+Path('dispatch.rs').read_text())
 needle='    assert!(x.len() >= rows * inputs && w.len() >= inputs * outputs && y.len() >= rows * outputs);'
@@ -88,14 +140,14 @@ edit(ops,needle,"""
     }
 """+needle)
 PY
-  (cd "$cache/runtime" && cargo build -q --release --locked -p chibi-asr --lib --target "$target")
+  (cd "$cache/runtime" && cargo build -q --release --offline -p chibi-asr --lib --target "$target")
 fi
 flags=(-O3 -fPIC -mcpu=cortex-a53 -march=armv8-a -mfpu=neon-fp-armv8 -ffp-contract=off -fvisibility=hidden -ffunction-sections -fdata-sections -Wall -Wextra -Werror)
 "$cc" "${flags[@]}" -c linear.c -o "$cache/linear.o"
 link=("$cache/linear.o" "$cache/target/$target/release/libchibi_asr.a" -Wl,--gc-sections -Wl,--exclude-libs,ALL -Wl,-z,defs -ldl -lm -llog -landroid -s)
 if [ "$mode" = app ]; then
   "$cxx" "${flags[@]}" -fno-exceptions -fno-rtti -nostdlib++ -shared bridge.cpp "${link[@]}" -o "$cache/libkohaku_asr.so"
-  (cd "$cache/runtime" && cargo metadata --offline --locked --format-version 1 --filter-platform "$target") > "$cache/meta.json"
+  (cd "$cache/runtime" && cargo metadata --offline --format-version 1 --filter-platform "$target") > "$cache/meta.json"
   python3 - "$cache" "$(rustc --print sysroot)/share/doc/rust" <<'PY'
 import json,sys
 from pathlib import Path

@@ -1,5 +1,0 @@
-P('android/base.html').write_text(s)
-put('<!-- Device link -->','<button id="androidLink">Android と接続</button>')
-put('</style>',P('host.css').read_text()+'</style>')
-put('<dialog id="hands"',P('host.html').read_text()+'<dialog id="hands"')
-put('</script><!-- Go runtime','</script><script>'+P('android/qr/package/qrcode.js').read_text()+'\n'+P('host.js').read_text()+'</script><!-- Go runtime')
