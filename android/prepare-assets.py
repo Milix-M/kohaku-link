@@ -13,6 +13,8 @@ live2d.mkdir(parents=True, exist_ok=True)
 # Wake word model for native WakeDetector
 (assets / 'wake-model.json').write_bytes((repo / 'wake-weights.json').read_bytes())
 
+(assets / 'wake-muse.json').write_bytes((root / 'muse' / 'wake-muse.json').read_bytes())
+
 # Unpack compressed Live2D model files from web/model.json
 model = json.loads((repo / 'web' / 'model.json').read_text(encoding='utf-8'))
 mapping = {

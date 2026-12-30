@@ -16,3 +16,4 @@ tool org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.8.0 9860906a1937490bf5f
 aar core.aar 82893e621adb889acd5fcf73a8ceb5d70978c8dcb538f75c500b78a1cbdfab35
 aar media-rtc.aar 9fba05771c04715914e52c48ccf50d5a917b2312f7cb14f2cfc04f550833d3fa
 dex com.android.tools:r8:9.6.3 1b6a1ae2e088c7821256c71e1e5df7b0d0b1e4ed397bede779bfe116754895ac
+aar wakeword.aar 5a9d286972cdcfe14b7e484d9d681121ada6bbce79195372e60186f4df6c5156

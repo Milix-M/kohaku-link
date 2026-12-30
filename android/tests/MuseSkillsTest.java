@@ -4,6 +4,7 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.*;
 import jp.nuits.muse.protocol.*;
+import org.json.JSONObject;
 
 /** JVM check against the actual SDK jars. No account, audio device or network required. */
 public final class MuseSkillsTest {
@@ -14,27 +15,85 @@ public final class MuseSkillsTest {
   catch(IllegalArgumentException expected){}
  }
  public static void main(String[] args){
+  check(KohakuSkills.guide.getBytes(java.nio.charset.StandardCharsets.UTF_8).length<=4096);
   Set<String> names=new HashSet<>();
   for(Command c:tools.list((name,data,continuation)->data)){
-   check(c.getName().startsWith("kohaku.")&&names.add(c.getName()));
-   String name=c.getName().substring(7);
-   check(!tools.allowed(name,false,false,false,false));
-   switch(name){
-    case "notify":case "display":
-     check(!tools.allowed(name,true,true,false,true));
-     check(tools.allowed(name,false,false,true,false));break;
-    case "agenda":
-     check(!tools.allowed(name,true,true,true,false));
-     check(!tools.allowed(name,false,true,true,true));
-     check(tools.allowed(name,true,false,false,true));break;
+   String full=c.getName();
+   check(names.add(full));
+   String key=full.startsWith("kohaku.")?full.substring(7):full;
+   check(!tools.allowed(key,false,false,false));
+   switch(key){
+    case "notify":
+     check(!tools.allowed(key,true,true,false));
+     check(tools.allowed(key,false,false,true));break;
+    case "display.card":
+     check(tools.allowed(key,true,false,false));
+     check(tools.allowed(key,false,false,true));
+     check(!tools.allowed(key,false,true,false));break;
     default:
-     check(tools.allowed(name,true,false,false,false));
-     check(tools.allowed(name,false,true,false,false));
+     check(tools.allowed(key,true,false,false));
+     check(tools.allowed(key,false,true,false));
    }
   }
-  check(names.size()==11);
-  check(!tools.allowed("camera",true,true,true,true));
-  check(!tools.allowed("arbitrary",true,true,true,true));
+  check(names.size()==13 && names.contains("kohaku.health"));
+  PendingEnd pending=new PendingEnd("owner","vm","body",1000,0,false);
+  check(pending.equals(PendingEnd.Companion.decode(pending.encode())));
+  check(pending.matches("owner","vm") && !pending.matches("owner","other") && !pending.matches("other","vm"));
+  check(!pending.exhausted(1001) && pending.exhausted(999) && pending.exhausted(601001));
+  for(int i=0;i<=7;i++) {
+   PendingEnd item=pending.copy("owner","vm","body",1000,i,false);
+   check(item.delayMs()==Math.min(32000,1000<<i) && item.exhausted(1001)==(i==7));
+  }
+  check(pending.copy("owner","vm","body",1000,1,true).exhausted(1001));
+  WakeNames wake=WakeNames.INSTANCE;
+  check(wake.matches("Hey, Muse!",List.of()));
+  check(wake.matches("ヘイ、ミューズ",List.of()));
+  check(wake.matches("へい、ひまり！",List.of("ヒマリ")));
+  check(!wake.matches("へい、ひまり",List.of("こはく")));
+  check(!wake.matches("ひまり",List.of("ヒマリ")));
+  check(!wake.matches("へい",List.of("ヒマリ")));
+  check(!wake.matches("はい、ニュース",List.of("ヒマリ")));
+  check("".equals(wake.reading(" ")));
+  check("アオイ".equals(wake.reading(" アオイ ")));
+  reject(()->wake.reading("ア".repeat(33)));
+  reject(()->wake.reading("a\nb"));
+  check(names.containsAll(List.of("media.control","media.status","chat.list","chat.switch","chat.create")));
+  check(!tools.allowed("sound.play",false,false,true));
+  check(tools.allowed("sound.play",true,false,false));
+  check(tools.allowed("sound.play",false,true,false));
+  ChatBook book = new ChatBook(null,"legacy",3);
+  check(book.label("legacy").equals("会話 3"));
+  book.add("仕事","abc");
+  book.add("趣味","xyz");
+  ChatBook saved = new ChatBook(book.encode(), "abc",4);
+  check(saved.names().equals(List.of("メイン","会話 3","仕事","趣味")));
+  check(saved.id("趣味").equals("xyz") && saved.id("メイン")==null);
+  for(String invalid:List.of(" ","メイン","仕事","趣味 ", "x".repeat(33),"a\nb")){
+   try{saved.validate(invalid);throw new AssertionError();}catch(Exception expected){check(expected instanceof CommandFailure);}
+  }
+  try{saved.id("missing");throw new AssertionError();}catch(Exception expected){check(expected instanceof CommandFailure);}
+  check(names.contains("kohaku.avatar")&&names.contains("display.card"));
+  check(!names.contains("kohaku.timer")&&!names.contains("kohaku.shopping")&&!names.contains("kohaku.agenda"));
+  check(!tools.allowed("camera",true,true,true));
+  check(!tools.allowed("timer",true,true,true));
+  check(!tools.allowed("shopping",true,true,true));
+  check(!tools.allowed("agenda",true,true,true));
+  check(!tools.allowed("switch",true,true,true));
+  check(!tools.allowed("arbitrary",true,true,true));
+
+  // Verify AI-driven Live2D avatar validation
+  KohakuSkills.AvatarCommand av=tools.parseAvatar(new JSONObject()
+   .put("expression","smile").put("gesture","cheer").put("next_gesture","wink").put("intensity",0.85));
+  check("smile".equals(av.getExpression())&&"cheer".equals(av.getGesture())&&"wink".equals(av.getNextGesture()));
+  KohakuSkills.AvatarCommand av2=tools.parseAvatar(new JSONObject()
+   .put("expression","thinking").put("gesture","tilt").put("next_gesture","none"));
+  check(av2.getNextGesture()==null&&Math.abs(av2.getIntensity()-1.0f)<0.001f);
+  reject(()->tools.parseAvatar(new JSONObject().put("expression","invalid").put("gesture","nod")));
+  reject(()->tools.parseAvatar(new JSONObject().put("expression","smile").put("gesture","invalid")));
+  reject(()->tools.parseAvatar(new JSONObject().put("expression","smile").put("gesture","nod").put("next_gesture","bad")));
+  reject(()->tools.parseAvatar(new JSONObject().put("expression","smile").put("gesture","nod").put("intensity",0.1)));
+  reject(()->tools.parseAvatar(new JSONObject().put("expression","smile").put("gesture","nod").put("intensity",1.5)));
+
   String b64=Base64.getEncoder().encodeToString(new byte[]{1,0,-1,-1});
   ChatMessage.Voice audio=(ChatMessage.Voice)tools.message("audio","",b64);
   ByteBuffer wav=ByteBuffer.wrap(audio.getWav()).order(ByteOrder.LITTLE_ENDIAN);
@@ -52,6 +111,6 @@ public final class MuseSkillsTest {
    check(tools.failure(result).isEmpty()==(sent==ChatSendState.ACKNOWLEDGED));
    check(!tools.failure(new ChatResult(sent,null,List.of(),null,ChatProblem.TIMEOUT)).isEmpty());
   }
-  System.out.println("Muse SDK: 11 command declarations, permissions, text, audio, image and delivery checks passed.");
+  System.out.println("Muse SDK: 13 app commands, sound permissions, named chat persistence (incl. kohaku.avatar & display.card), permissions, avatar validation, audio/image and delivery checks passed.");
  }
 }

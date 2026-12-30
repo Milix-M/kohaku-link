@@ -25,9 +25,14 @@ final class PhoneSetup {
   void saveToken(String value);
  }
 
+ interface ConfigBridge {
+  JSONObject snapshot();
+  String validateAndSummarize(JSONObject proposed) throws Exception;
+  void apply(JSONObject approved) throws Exception;
+ }
+
  private static final int LIFETIME = 300;
  private final Main a;
- private final EchoOnline online;
  private final ExecutorService worker;
  private final Handler ui = new Handler(Looper.getMainLooper());
  private int generation;
@@ -36,17 +41,18 @@ final class PhoneSetup {
  private boolean showing, saving;
  private Listener listener;
  private TokenSink tokenSink;
+ private ConfigBridge configBridge;
  private final Runnable timeout = () -> { if (showing && !saving) error("確認の時間が切れました。"); };
 
- PhoneSetup(Main activity, EchoOnline online, ExecutorService worker) {
+ PhoneSetup(Main activity, ExecutorService worker) {
   a = activity;
-  this.online = online;
   this.worker = worker;
  }
 
- void setCallbacks(Listener listener, TokenSink tokenSink) {
+ void setCallbacks(Listener listener, TokenSink tokenSink, ConfigBridge configBridge) {
   this.listener = listener;
   this.tokenSink = tokenSink;
+  this.configBridge = configBridge;
  }
 
  private boolean visible() {
@@ -88,16 +94,33 @@ final class PhoneSetup {
   return null;
  }
 
+ private static String safeScriptJson(JSONObject obj) {
+  if (obj == null) return "{}";
+  return obj.toString()
+    .replace("<", "\\u003c")
+    .replace(">", "\\u003e")
+    .replace("&", "\\u0026")
+    .replace("\u2028", "\\u2028")
+    .replace("\u2029", "\\u2029");
+ }
+
  private byte[] page() throws IOException {
   try (InputStream in = a.getAssets().open("phone.html"); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
    byte[] buf = new byte[8192];
    int n;
    while ((n = in.read(buf)) != -1) out.write(buf, 0, n);
-   return out.toByteArray();
+   String html = new String(out.toByteArray(), StandardCharsets.UTF_8);
+   JSONObject snap = configBridge != null ? configBridge.snapshot() : new JSONObject();
+   html = html.replace("/* INITIAL_STATE */", safeScriptJson(snap));
+   return html.getBytes(StandardCharsets.UTF_8);
   }
  }
 
  void open() {
+  open(false);
+ }
+
+ void open(boolean museFocus) {
   ui.post(() -> {
    if (!visible() || saving) return;
    clear();
@@ -121,7 +144,8 @@ final class PhoneSetup {
      ui.post(() -> {
       if (id != generation || !visible()) { next.close(); return; }
       server = next;
-      if (listener != null) listener.onQrReady(next.url());
+      String targetUrl = museFocus ? next.url() + ".muse" : next.url();
+      if (listener != null) listener.onQrReady(targetUrl);
      });
     } catch (Exception e) {
      ui.post(() -> { if (id == generation) error("設定ページを開けません。Wi-Fi を確認してください。"); });
@@ -136,17 +160,23 @@ final class PhoneSetup {
    if (!payload.startsWith("KSET1|")) throw new IllegalArgumentException();
    byte[] json = Base64.getDecoder().decode(payload.substring(6));
    JSONObject proposed = new JSONObject(new String(json, StandardCharsets.UTF_8));
-   boolean isMuse = proposed.has("museToken");
-   String summary;
-   if (isMuse) {
-    if (proposed.length() != 1 || tokenSink == null || !tokenSink.validToken(proposed.getString("museToken")))
+   if (proposed.length() == 0) throw new IllegalArgumentException();
+   boolean hasMuseToken = proposed.has("museToken");
+   if (hasMuseToken) {
+    if (tokenSink == null || !tokenSink.validToken(proposed.optString("museToken", "")))
      throw new IllegalArgumentException();
+   }
+   String summary;
+   if (configBridge != null) {
+    summary = configBridge.validateAndSummarize(proposed);
+   } else if (hasMuseToken && proposed.length() == 1) {
     summary = "Muse の SDK トークン\n保存後、Muse アプリで端末を追加します。";
    } else {
-    summary = EchoApi.phoneSummary(proposed);
+    throw new IllegalArgumentException();
    }
+   if (summary == null || summary.trim().isEmpty()) throw new IllegalArgumentException();
    pending = proposed;
-   if (listener != null) listener.onProposal(summary, isMuse);
+   if (listener != null) listener.onProposal(summary, hasMuseToken);
    ui.postDelayed(timeout, 90000);
   } catch (Exception e) {
    error("入力内容を確認して、もう一度お試しください。");
@@ -159,19 +189,28 @@ final class PhoneSetup {
 
  void approve() {
   ui.post(() -> {
-   if (!visible() || !showing || saving || pending == null) return;
+   if (!visible() || saving) return;
+   if (!showing || pending == null) {
+    error("確認の有効期限が切れました。もう一度お試しください。");
+    return;
+   }
    JSONObject approved = pending;
    pending = null;
    saving = true;
    int id = generation;
-   boolean isMuse = approved.has("museToken");
+   boolean hasMuseToken = approved.has("museToken");
    worker.execute(() -> {
     String problem = "";
     try {
-     if (isMuse) tokenSink.saveToken(approved.getString("museToken"));
-     else online.configure(approved);
+     if (hasMuseToken) {
+      if (tokenSink == null) throw new IllegalStateException();
+      tokenSink.saveToken(approved.getString("museToken"));
+     }
+     if (configBridge != null) {
+      configBridge.apply(approved);
+     }
     } catch (IllegalArgumentException e) {
-     problem = isMuse ? "登録済みの場合は先に Muse の連携を解除してください。" : String.valueOf(e.getMessage());
+     problem = hasMuseToken ? "登録済みの場合は先に Muse の連携を解除してください。" : String.valueOf(e.getMessage());
     } catch (Exception e) {
      problem = "保存できませんでした。もう一度お試しください。";
     }
@@ -181,7 +220,7 @@ final class PhoneSetup {
      if (id != generation || !visible()) return;
      if (!failure.isEmpty()) { error(failure); return; }
      clear();
-     if (listener != null) listener.onSaved(isMuse);
+     if (listener != null) listener.onSaved(hasMuseToken);
     });
    });
   });

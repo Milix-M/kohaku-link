@@ -2,10 +2,8 @@ package jp.kohaku.roomlink
 
 import java.text.Normalizer
 
-/** Shared policy: sentence splitting (<=62 chars for Echo), pose mapping (no sleepy/doze), local commands. */
+/** Shared policy: sentence splitting (<=50 chars for Echo) and local hardware/status commands. */
 internal object KohakuPolicy {
-    data class Pose(val expression: String, val gesture: String)
-
     fun sentences(text: String): List<String> {
         val clean = text
             .replace(Regex("[\\x00-\\x08\\x0b-\\x1f]"), " ")
@@ -42,16 +40,6 @@ internal object KohakuPolicy {
         return result
     }
 
-    fun pose(text: String): Pose = when {
-        Regex("大丈夫かな|心配|残念|ごめん|つらい|無理しない|困った").containsMatchIn(text) -> Pose("worried", "tilt")
-        Regex("できたよ|完了|スタート|設定し|始めた|追加した").containsMatchIn(text) -> Pose("proud", "nod")
-        Regex("ありがとう|おはよう|おかえり|よろしく").containsMatchIn(text) -> Pose("smile", "bow")
-        Regex("おめでとう|やった[！!]|嬉しい|うれしい").containsMatchIn(text) -> Pose("smile", "cheer")
-        Regex("すごい|びっくり|まさか").containsMatchIn(text) -> Pose("surprised", "recoil")
-        Regex("[？?]").containsMatchIn(text) -> Pose("thinking", "tilt")
-        else -> Pose("neutral", "nod")
-    }
-
     fun isMuseCallRequest(line: String): Boolean {
         return Regex("^(?:ミューズ|みゅーず|Muse)[、,　 ]*(?:と(?:通話|電話)(?:して|する|を開始)?|に(?:電話|接続)(?:して)?)[。！？!?]*$", RegexOption.IGNORE_CASE)
             .matches(line.trim())
@@ -59,15 +47,6 @@ internal object KohakuPolicy {
 
     fun isEndRequest(line: String): Boolean {
         return Regex("^(またね|待機に戻って|会話終了|もういいよ|さようなら)[。！]*$").matches(line.trim())
-    }
-
-    fun parseSwitchCommand(raw: String): Pair<String, Boolean>? {
-        val text = Normalizer.normalize(raw, Normalizer.Form.NFKC).replace(Regex("[\\s、。,.!?！？]"), "")
-        val m = Regex("^(?:部屋の|お部屋の)?(エアコン|照明|電気|ライト)を?(つけて|付けて|点けて|入れて|オン(?:にして)?|けして|消して|切って|止めて|オフ(?:にして)?)(?:ください|下さい|ね)?$")
-            .matchEntire(text) ?: return null
-        val device = if (m.groupValues[1] == "エアコン") "ac" else "light"
-        val on = Regex("^(つ|付|点|入|オン)").containsMatchIn(m.groupValues[2])
-        return device to on
     }
 
     private fun parseJpNumber(s: String): Int? {
@@ -93,7 +72,6 @@ internal object KohakuPolicy {
         data class SetBrightness(val percent: Int) : LocalAction()
         data class DeltaBrightness(val delta: Int) : LocalAction()
         data class AutoLight(val enabled: Boolean) : LocalAction()
-        data class StartTimer(val seconds: Int) : LocalAction()
         object Time : LocalAction()
         object Volume : LocalAction()
         object Brightness : LocalAction()
@@ -113,11 +91,6 @@ internal object KohakuPolicy {
             .replace(Regex("^ボリュウム"), "ボリューム")
             .replace(Regex("ぱーせんと|パーセント|パーセントー"), "%")
         if (Regex("^(?:今)?何時|今の時間|時刻").containsMatchIn(text)) return LocalAction.Time
-        Regex("^(\\d+)(分|秒)(?:の)?タイマー").find(text)?.let {
-            val n = it.groupValues[1].toIntOrNull() ?: return@let
-            val sec = if (it.groupValues[2] == "分") n * 60 else n
-            if (sec in 1..86400) return LocalAction.StartTimer(sec)
-        }
         if (Regex("^(?:画面の?)?(?:自動調光|明るさの?自動調整)(?:を)?(?:オン|有効|つけて|付けて)(?:にして)?$").matches(text) ||
             Regex("^(?:画面の?)?明るさを?自動にして$").matches(text)) return LocalAction.AutoLight(true)
         if (Regex("^(?:画面の?)?(?:自動調光|明るさの?自動調整)(?:を)?(?:オフ|無効|切って|止めて)(?:にして)?$").matches(text)) return LocalAction.AutoLight(false)

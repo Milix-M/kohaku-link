@@ -14,7 +14,7 @@ import kotlin.math.*
 
 /**
  * Native 16 kHz foreground microphone loop:
- *  - Standby wake-word detection ("ねぇ、こはく") via WakeDetector
+ *  - Local standby detection of Kohaku, Hey Muse and the registered character name
  *  - Utterance endpoint capture (normalized + padded <= 8 s) for Muse voice or local chibi-asr
  *  - 3-second sensitivity calibration trace
  */
@@ -40,6 +40,8 @@ internal class VoiceLoop(private val context: Context) {
     @Volatile var listener: Listener? = null
 
     private var worker: Thread? = null
+    @Volatile var recording = false
+        private set
     @Volatile private var suppressUntilMs: Long = 0L
 
     // Endpoint state for LISTEN mode
@@ -51,8 +53,9 @@ internal class VoiceLoop(private val context: Context) {
         suppressUntilMs = maxOf(suppressUntilMs, SystemClock.elapsedRealtime() + ms)
     }
 
-    fun startWake() {
-        if (!wakeEnabled) {
+    @Synchronized fun startWake() {
+        if (mode == Mode.LISTEN) listenRequestSeq++
+        if (!wakeEnabled || WakeService.blocked(context)) {
             stop()
             return
         }
@@ -60,7 +63,7 @@ internal class VoiceLoop(private val context: Context) {
         ensureThread()
     }
 
-    fun startListen(timeoutSec: Int = listenTimeoutSec) {
+    @Synchronized fun startListen(timeoutSec: Int = listenTimeoutSec) {
         listenTimeoutSec = timeoutSec
         listenDeadlineMs = SystemClock.elapsedRealtime() + timeoutSec * 1000L
         listenRequestSeq++
@@ -68,16 +71,22 @@ internal class VoiceLoop(private val context: Context) {
         ensureThread()
     }
 
-    fun startTune() {
+    @Synchronized fun startTune() {
         tuneFrames = 0
         mode = Mode.TUNE
         ensureThread()
     }
 
-    fun stop() {
+    @Synchronized fun stop() {
         mode = Mode.STOPPED
         gen.incrementAndGet()
         worker = null
+    }
+
+    @Synchronized private fun finishMode(epoch: Int, expected: Mode, seq: Int = listenRequestSeq) {
+        if (gen.get() == epoch && mode == expected && seq == listenRequestSeq) {
+            mode = if (wakeEnabled && !WakeService.blocked(context)) Mode.WAKE else Mode.STOPPED
+        }
     }
 
     @Synchronized
@@ -93,11 +102,16 @@ internal class VoiceLoop(private val context: Context) {
 
     private fun loop(epoch: Int) {
         var audio: AudioRecord? = null
+        var lease: MicLease? = null
+        var stream: MultiWake? = null
         try {
-            val wake = WakeDetector.load(context)
+            val wake = MultiWake(context)
+            stream = wake
             val rate = 16000
             val min = AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
             if (min <= 0 || gen.get() != epoch) return
+            lease = MicLease.acquire() ?: return
+            if (gen.get() != epoch || WakeService.muted(context)) return
             audio = AudioRecord(
                 MediaRecorder.AudioSource.VOICE_RECOGNITION,
                 rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT,
@@ -107,6 +121,7 @@ internal class VoiceLoop(private val context: Context) {
             audio.startRecording()
             if (audio.recordingState != AudioRecord.RECORDSTATE_RECORDING) return
 
+            recording = true
             val frame = ShortArray(WakeDetector.FRAME)
             var filled = 0
             var ticks = 0
@@ -133,7 +148,7 @@ internal class VoiceLoop(private val context: Context) {
 
             while (gen.get() == epoch && mode != Mode.STOPPED) {
                 val n = audio.read(frame, filled, frame.size - filled, AudioRecord.READ_BLOCKING)
-                if (n <= 0) break
+                if (n <= 0 || gen.get() != epoch) break
                 filled += n
                 if (filled < frame.size) continue
                 filled = 0
@@ -142,26 +157,32 @@ internal class VoiceLoop(private val context: Context) {
                 val now = SystemClock.elapsedRealtime()
                 val curMode = mode
 
+                if (curMode != Mode.WAKE && curMode != Mode.TUNE) wake.reset()
                 if (curMode == Mode.TUNE) {
                     var pwr = 0.0
                     for (s in frame) { val v = s / 32768.0; pwr += v * v }
                     val lvl = sqrt(pwr / frame.size).toFloat()
-                    val sc = wake.feed(frame)
+                    val sc = wake.feed(if (tuneFrames < 150) frame else ShortArray(WakeDetector.FRAME), threshold)
                     val scoreVal = if (sc.isFinite()) sc.toFloat() else null
-                    ui.post { listener?.onTuneFrame(lvl, scoreVal) }
+                    ui.post { if (gen.get() == epoch) listener?.onTuneFrame(lvl, scoreVal) }
                     tuneFrames++
-                    if (tuneFrames >= 150) {
+                    if (tuneFrames == 150) {
                         val silence = ShortArray(WakeDetector.FRAME)
                         for (k in 0 until 32) {
-                            val tailSc = wake.feed(silence)
+                            val tailSc = wake.feed(silence, threshold)
                             if (tailSc.isFinite()) {
                                 val f = tailSc.toFloat()
-                                ui.post { listener?.onTuneFrame(0f, f) }
+                                ui.post { if (gen.get() == epoch) listener?.onTuneFrame(0f, f) }
                             }
                         }
+                    }
+                    // Allow a trailing local name match to finish while draining the mic.
+                    if (tuneFrames >= 150 && (!wake.decoding || tuneFrames >= 260)) {
+                        val tail = wake.feed(ShortArray(WakeDetector.FRAME), threshold)
+                        if (tail.isFinite()) ui.post { if (gen.get() == epoch) listener?.onTuneFrame(0f, tail.toFloat()) }
                         wake.reset()
-                        mode = if (wakeEnabled) Mode.WAKE else Mode.STOPPED
-                        ui.post { listener?.onTuneFinished() }
+                        finishMode(epoch, Mode.TUNE)
+                        ui.post { if (gen.get() == epoch) listener?.onTuneFinished() }
                     }
                     continue
                 }
@@ -174,14 +195,15 @@ internal class VoiceLoop(private val context: Context) {
 
                 if (curMode == Mode.WAKE) {
                     resetEndpoint()
-                    val sc = wake.feed(frame)
-                    if (sc >= threshold) {
+                    val sc = wake.feed(frame, threshold)
+                    if (sc >= threshold && !WakeService.blocked(context)) {
                         wake.reset()
-                        ui.post { listener?.onWakeDetected() }
+                        ui.post { if (gen.get() == epoch && mode == Mode.WAKE && wakeEnabled) listener?.onWakeDetected() }
                     }
                 } else if (curMode == Mode.LISTEN) {
-                    if (epSeq != listenRequestSeq) {
-                        epSeq = listenRequestSeq
+                    val seq = listenRequestSeq
+                    if (epSeq != seq) {
+                        epSeq = seq
                         wake.reset()
                         resetEndpoint()
                     }
@@ -198,12 +220,12 @@ internal class VoiceLoop(private val context: Context) {
                         val left = maxOf(0, ((listenDeadlineMs - now + 999) / 1000).toInt())
                         if (left != lastSecReported) {
                             lastSecReported = left
-                            ui.post { listener?.onListenTick(left) }
+                            ui.post { if (gen.get() == epoch && seq == listenRequestSeq) listener?.onListenTick(left) }
                         }
                         if (now >= listenDeadlineMs) {
                             resetEndpoint()
-                            mode = if (wakeEnabled) Mode.WAKE else Mode.STOPPED
-                            ui.post { listener?.onListenEnded("待機に戻りました") }
+                            finishMode(epoch, Mode.LISTEN, seq)
+                            ui.post { if (gen.get() == epoch && seq == listenRequestSeq) listener?.onListenEnded("待機に戻りました") }
                         }
                     } else {
                         if (above) epLoud++
@@ -211,8 +233,8 @@ internal class VoiceLoop(private val context: Context) {
                         val speechFrames = epAudio.size - epQuiet
                         if (speechFrames * WakeDetector.FRAME > 16000 * 8) {
                             resetEndpoint()
-                            mode = if (wakeEnabled) Mode.WAKE else Mode.STOPPED
-                            ui.post { listener?.onListenEnded("8秒以内で話してね。") }
+                            finishMode(epoch, Mode.LISTEN, seq)
+                            ui.post { if (gen.get() == epoch && seq == listenRequestSeq) listener?.onListenEnded("8秒以内で話してね。") }
                             continue
                         }
                         if (epQuiet >= 46 || epAudio.size >= 400) {
@@ -220,11 +242,11 @@ internal class VoiceLoop(private val context: Context) {
                             val trimFrames = maxOf(0, epAudio.size - maxOf(0, epQuiet - 6))
                             val pcm = if (ready && trimFrames > 0) prepareUtterance(epAudio, trimFrames) else null
                             resetEndpoint()
-                            mode = if (wakeEnabled) Mode.WAKE else Mode.STOPPED
+                            finishMode(epoch, Mode.LISTEN, seq)
                             if (pcm != null) {
-                                ui.post { listener?.onUtterance(pcm) }
+                                ui.post { if (gen.get() == epoch && seq == listenRequestSeq) listener?.onUtterance(pcm) }
                             } else {
-                                ui.post { listener?.onListenEnded("聞き取れませんでした。") }
+                                ui.post { if (gen.get() == epoch && seq == listenRequestSeq) listener?.onListenEnded("聞き取れませんでした。") }
                             }
                         }
                     }
@@ -236,6 +258,17 @@ internal class VoiceLoop(private val context: Context) {
             if (audio != null) {
                 runCatching { audio.stop() }
                 runCatching { audio.release() }
+            }
+            if (audio != null) recording = false
+            stream?.close()
+            lease?.close()
+            // Ignore a retired worker, including one that was waiting for RTC to release the mic.
+            ui.post {
+                if (gen.get() != epoch) return@post
+                worker = null
+                if (mode != Mode.STOPPED) ui.postDelayed({
+                    if (gen.get() == epoch && mode != Mode.STOPPED) ensureThread()
+                }, 650L)
             }
         }
     }

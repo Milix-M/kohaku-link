@@ -5,6 +5,7 @@ import android.graphics.*
 import android.opengl.GLES20
 import android.opengl.GLSurfaceView
 import android.opengl.GLUtils
+import android.view.Choreographer
 import android.view.MotionEvent
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -24,8 +25,8 @@ internal class Live2DView(context: Context) : GLSurfaceView(context) {
     @Volatile var mouthOpen: Float = 0f
     @Volatile var speakingNow: Boolean = false
     @Volatile var userSpeaking: Boolean = false
-    @Volatile var busyFps: Boolean = false
     @Volatile var throttleAsr: Boolean = false
+    @Volatile var burnInProtection: Boolean = true
     @Volatile var skyPhase: String = "night"
         set(value) {
             if (field != value) {
@@ -34,21 +35,60 @@ internal class Live2DView(context: Context) : GLSurfaceView(context) {
             }
         }
 
+    // Pace GL work on display ticks. Skip missed ticks instead of rendering a backlog.
+    private val clock = Choreographer.getInstance()
+    var coveredByVideo = false
+    private var running = false
+    private var lastRequestNs = 0L
+    @Volatile private var motionUntilNs = 0L
+    private val frame = object : Choreographer.FrameCallback {
+        override fun doFrame(now: Long) {
+            if (!running) return
+            val fps = when {
+                throttleAsr -> 15
+                now < motionUntilNs -> 60
+                else -> 30
+            }
+            // Match panels slightly above 60 Hz without slipping to every third refresh.
+            if (!coveredByVideo && now - lastRequestNs >= 940_000_000L / fps) {
+                lastRequestNs = now
+                requestRender()
+            }
+            clock.postFrameCallback(this)
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (!running) {
+            running = true
+            lastRequestNs = 0L
+            clock.postFrameCallback(frame)
+        }
+    }
+
+    override fun onPause() {
+        running = false
+        clock.removeFrameCallback(frame)
+        super.onPause()
+    }
+
     init {
         setEGLContextClientVersion(2)
         // Enable 8-bit stencil buffer for pixel-accurate Live2D eye/mouth clipping masks.
         setEGLConfigChooser(8, 8, 8, 8, 0, 8)
         renderer = Renderer(context, this)
         setRenderer(renderer)
-        renderMode = RENDERMODE_CONTINUOUSLY
+        renderMode = RENDERMODE_WHEN_DIRTY
     }
 
     fun setLookTarget(x: Float, y: Float) {
         renderer.setLook(x.coerceIn(-1f, 1f), y.coerceIn(-1f, 1f))
     }
 
-    fun playPose(expression: String, gesture: String, weight: Float = 1f) {
-        renderer.playPose(expression, gesture, weight)
+    fun playPose(expression: String, gesture: String, weight: Float = 1f, nextGesture: String? = null) {
+        motionUntilNs = System.nanoTime() + (if (nextGesture == null) 3_250_000_000L else 5_500_000_000L)
+        renderer.playPose(expression, gesture, weight, nextGesture)
     }
 
     fun stopPose() {
@@ -56,6 +96,7 @@ internal class Live2DView(context: Context) : GLSurfaceView(context) {
     }
 
     fun performTapAction() {
+        motionUntilNs = System.nanoTime() + 2_850_000_000L
         renderer.performTap()
     }
 
@@ -86,8 +127,11 @@ internal class Live2DView(context: Context) : GLSurfaceView(context) {
         private var bgPosLoc: Int = -1
         private var bgUvLoc: Int = -1
         private var bgTexLoc: Int = -1
+        private var bgOffLoc: Int = -1
+        private var bgScaleLoc: Int = -1
         @Volatile private var sceneDirty = true
-        private var lastFrameNs = 0L
+        private val originNs = System.nanoTime()
+        private fun seconds() = (System.nanoTime() - originNs) * 1e-9
 
         private val quadPos: FloatBuffer = makeFloatBuf(floatArrayOf(-1f, -1f, 1f, -1f, -1f, 1f, 1f, 1f))
         private val quadUv: FloatBuffer = makeFloatBuf(floatArrayOf(0f, 1f, 1f, 1f, 0f, 0f, 1f, 0f))
@@ -114,22 +158,30 @@ internal class Live2DView(context: Context) : GLSurfaceView(context) {
         private var ptrAt = -10.0
         private var tapCount = 0
         private val tracks = HashMap<String, Double>()
-        private var curPoseExp = ""
-        private var curPoseGes = ""
-        private var curPoseStart = -10.0
-        private var curPoseWeight = 1f
+        private data class PoseAction(
+            val expression: String,
+            val gesture: String,
+            val start: Double,
+            val weight: Float,
+            var nextGesture: String? = null,
+            var changeAt: Double = Double.POSITIVE_INFINITY
+        )
+
+        private var curPose: PoseAction? = null
+        private var prevPose: PoseAction? = null
+        private var prevPoseEnd: Double = -10.0
         private val lock = Any()
 
         fun requestSceneRebuild() { sceneDirty = true }
 
         fun setLook(x: Float, y: Float) {
             synchronized(lock) {
-                ptrX = x; ptrY = y; ptrAt = System.nanoTime() * 1e-9
+                ptrX = x; ptrY = y; ptrAt = seconds()
             }
         }
 
         fun performTap() {
-            val now = System.nanoTime() * 1e-9
+            val now = seconds()
             synchronized(lock) {
                 val names = arrayOf("jump", "wink", "wave")
                 val chosen = names[tapCount++ % names.size]
@@ -138,21 +190,34 @@ internal class Live2DView(context: Context) : GLSurfaceView(context) {
             }
         }
 
-        fun playPose(expression: String, gesture: String, weight: Float) {
-            val now = System.nanoTime() * 1e-9
+        fun playPose(expression: String, gesture: String, weight: Float, nextGesture: String?) {
+            val now = seconds()
             synchronized(lock) {
-                curPoseExp = expression
-                curPoseGes = gesture
-                curPoseStart = now
-                curPoseWeight = weight
+                if (curPose != null) {
+                    prevPose = curPose
+                    prevPoseEnd = now
+                }
+                val next = nextGesture?.takeIf { it.isNotEmpty() && it != "none" }
+                val delay = if (gesture in setOf("nod", "wink", "wink_right", "recoil", "shake")) 1.45 else 2.25
+                curPose = PoseAction(
+                    expression = expression,
+                    gesture = gesture,
+                    start = now,
+                    weight = weight.coerceIn(0.3f, 1f),
+                    nextGesture = next,
+                    changeAt = if (next != null) now + delay else Double.POSITIVE_INFINITY
+                )
             }
         }
 
         fun stopPose() {
+            val now = seconds()
             synchronized(lock) {
-                curPoseExp = ""
-                curPoseGes = ""
-                curPoseStart = -10.0
+                if (curPose != null) {
+                    prevPose = curPose
+                    prevPoseEnd = now
+                }
+                curPose = null
             }
         }
 
@@ -172,6 +237,8 @@ internal class Live2DView(context: Context) : GLSurfaceView(context) {
             bgPosLoc = GLES20.glGetAttribLocation(bgProg, "aPos")
             bgUvLoc = GLES20.glGetAttribLocation(bgProg, "aUv")
             bgTexLoc = GLES20.glGetUniformLocation(bgProg, "uTex")
+            bgOffLoc = GLES20.glGetUniformLocation(bgProg, "uBgOffset")
+            bgScaleLoc = GLES20.glGetUniformLocation(bgProg, "uBgScale")
             bgTexId = genTexture()
             sceneDirty = true
 
@@ -194,31 +261,16 @@ internal class Live2DView(context: Context) : GLSurfaceView(context) {
         }
 
         override fun onDrawFrame(gl: GL10?) {
-            // Adaptive FPS cap to keep CPU & battery cool on Echo Show 5
-            val targetFps = when {
-                host.throttleAsr -> 6
-                host.busyFps || host.speakingNow -> 30
-                else -> 16
-            }
-            val nowNs = System.nanoTime()
-            val minStepNs = 1_000_000_000L / targetFps
-            val elapsed = nowNs - lastFrameNs
-            if (lastFrameNs != 0L && elapsed < minStepNs) {
-                val sleepMs = (minStepNs - elapsed) / 1_000_000L
-                if (sleepMs > 1) try { Thread.sleep(sleepMs) } catch (_: InterruptedException) {}
-            }
-            lastFrameNs = System.nanoTime()
-
             if (sceneDirty) {
                 sceneDirty = false
                 uploadLakeBackground(host.skyPhase)
             }
 
             GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_STENCIL_BUFFER_BIT)
-            drawBackground()
+            val t = seconds()
+            drawBackground(t)
 
             if (nativeHandle != 0L) {
-                val t = lastFrameNs * 1e-9
                 val transform = stepMotion(t)
                 Live2DNative.applyParams(nativeHandle, paramIdx, paramVal)
                 // Default composition: right side of 960x480 screen (matching Echo Kohaku layout)
@@ -250,6 +302,236 @@ internal class Live2DView(context: Context) : GLSurfaceView(context) {
             return x0
         }
 
+        private class PoseState(
+            var angleX: Float, var angleY: Float, var angleZ: Float,
+            var eyeLOpen: Float, var eyeROpen: Float, var eyeLSmile: Float, var eyeRSmile: Float,
+            var eyeBallX: Float, var eyeBallY: Float,
+            var browLY: Float, var browRY: Float,
+            var mouthForm: Float, var cheek: Float,
+            var bodyX: Float, var bodyY: Float, var bodyZ: Float,
+            var hairFront: Float, var hairSide: Float, var hairBack: Float,
+            var extraX: Float, var extraY: Float, var zoom: Float
+        )
+
+        private val eyeGestures = setOf("wink", "wink_right", "left", "right", "up", "down", "scan", "double_take")
+
+        private fun applyPoseAction(s: PoseState, action: PoseAction, t: Double, fade: Float) {
+            val a = (t - action.start).toFloat()
+            if (a < 0f || a > 3.25f) return
+            fun env(start: Float, rise: Float, hold: Float, end: Float) =
+                range(start, rise, a) * range(end, hold, a) * fade
+            val w = env(0f, 0.32f, 2.21f, 3.18f)
+            fun blend(cur: Float, target: Float, amt: Float = w) = cur + amt * (target - cur)
+            fun eyes(x: Float, y: Float, f: Float = w) {
+                s.eyeBallX = blend(s.eyeBallX, x, f)
+                s.eyeBallY = blend(s.eyeBallY, y, f)
+            }
+            fun smileEyes(f: Float) {
+                s.eyeLSmile = blend(s.eyeLSmile, 1f, f)
+                s.eyeRSmile = blend(s.eyeRSmile, 1f, f)
+            }
+            fun closeEyes(f: Float) {
+                s.eyeLOpen *= 1f - f
+                s.eyeROpen *= 1f - f
+            }
+            fun brows(left: Float, right: Float = left, f: Float = w) {
+                s.browLY = blend(s.browLY, left, f)
+                s.browRY = blend(s.browRY, right, f)
+            }
+            fun turn(x: Float, y: Float, z: Float, f: Float = w) {
+                s.angleX = blend(s.angleX, x + 0.16f * s.angleX, f)
+                s.angleY = blend(s.angleY, y + 0.16f * s.angleY, f)
+                s.angleZ = blend(s.angleZ, z + 0.16f * s.angleZ, f)
+                s.bodyX = blend(s.bodyX, x * 0.28f, f)
+                s.bodyY = blend(s.bodyY, y * 0.28f, f)
+                s.bodyZ = blend(s.bodyZ, z * 0.35f, f)
+            }
+            val pxToGl = 0.0014f
+
+            when (action.expression) {
+                "smile" -> {
+                    s.mouthForm = blend(s.mouthForm, 1f)
+                    smileEyes(w); brows(0.37f); s.cheek = blend(s.cheek, 0.6f)
+                    if (action.gesture !in eyeGestures) {
+                        closeEyes(env(0.15f, 0.38f, 0.83f, 1.18f))
+                    }
+                }
+                "shy" -> {
+                    s.cheek = blend(s.cheek, 1f); s.mouthForm = blend(s.mouthForm, 0.72f)
+                    brows(-0.24f, -0.13f); eyes(-0.56f, -0.49f, env(0.1f, 0.27f, 1.12f, 1.81f))
+                    turn(-9f, -11f, -9f); closeEyes(0.23f * w)
+                }
+                "surprised" -> {
+                    brows(0.98f); s.mouthForm = blend(s.mouthForm, -0.36f)
+                    turn(0f, 13f, 3f, env(0f, 0.16f, 0.54f, 1.19f))
+                    s.extraY += env(0f, 0.15f, 0.19f, 0.64f) * 27f * pxToGl
+                }
+                "worried" -> {
+                    brows(-0.62f, -0.47f); s.mouthForm = blend(s.mouthForm, -0.82f)
+                    closeEyes(0.17f * w); turn(4f, -9f, 8f)
+                }
+                "proud" -> {
+                    brows(0.56f, -0.15f); turn(-11f, 14f, -8f)
+                    s.mouthForm = blend(s.mouthForm, 0.92f); closeEyes(0.31f * w)
+                    eyes(0.3f, -0.32f); s.cheek = blend(s.cheek, 0.36f)
+                }
+                "pout" -> {
+                    brows(-0.72f, -0.66f); turn(-6f, -6f, 6f)
+                    s.mouthForm = blend(s.mouthForm, -0.98f); s.cheek = blend(s.cheek, 0.86f)
+                    closeEyes(0.17f * w); eyes(0.36f, 0.2f)
+                }
+                "sleepy" -> {
+                    brows(-0.44f, -0.49f); closeEyes(0.58f * w)
+                    s.mouthForm = blend(s.mouthForm, 0.08f); eyes(-0.23f, -0.34f); turn(-3f, -10f, -7f)
+                }
+                "thinking" -> {
+                    brows(0.62f, -0.26f); eyes(0.68f, 0.67f, env(0.04f, 0.26f, 1.38f, 2.05f))
+                    turn(10f, 9f, 13f); s.mouthForm = blend(s.mouthForm, -0.2f)
+                }
+            }
+
+            val u = env(0f, 0.26f, 1.44f, 2.11f)
+            when (action.gesture) {
+                "nod" -> {
+                    val dip = env(0.01f, 0.29f, 0.32f, 0.58f) + 0.72f * env(0.51f, 0.77f, 0.81f, 1.14f)
+                    s.angleY -= 21f * dip; s.bodyY -= 3.7f * dip; s.extraY -= 21f * dip * pxToGl
+                }
+                "shake" -> {
+                    val shift = sin(2f * PI.toFloat() * (a - 0.04f) / 0.78f) * env(0f, 0.17f, 1.17f, 1.65f)
+                    s.angleX += 24f * shift; s.bodyX += 4f * shift; s.hairFront -= 0.3f * shift
+                }
+                "tilt" -> turn(-7f, 3f, -23f, env(0f, 0.49f, 1.38f, 2.33f))
+                "left", "right" -> {
+                    val side = if (action.gesture == "left") -1f else 1f
+                    eyes(0.91f * side, 0f, env(0f, 0.15f, 1.39f, 1.7f))
+                    turn(25f * side, 2f, 4f * side, env(0.05f, 0.47f, 1.51f, 2.16f))
+                    s.extraX += 33f * side * u * pxToGl
+                }
+                "bow" -> {
+                    val b = env(0.02f, 0.58f, 1.11f, 1.94f)
+                    closeEyes(env(0.11f, 0.42f, 1.12f, 1.55f)); smileEyes(b); turn(0f, -29f, 0f, b)
+                    s.extraY -= 78f * b * pxToGl; s.hairFront += 0.38f * b
+                }
+                "wink", "wink_right" -> {
+                    val k = env(0.12f, 0.34f, 1.03f, 1.37f)
+                    val d = if (action.gesture == "wink") 1f else -1f
+                    if (d > 0f) {
+                        s.eyeLOpen *= 1f - k; s.eyeROpen = blend(s.eyeROpen, 0.98f, k)
+                        s.eyeLSmile = blend(s.eyeLSmile, 1f, k); s.browLY = blend(s.browLY, 0.54f, u)
+                    } else {
+                        s.eyeROpen *= 1f - k; s.eyeLOpen = blend(s.eyeLOpen, 0.98f, k)
+                        s.eyeRSmile = blend(s.eyeRSmile, 1f, k); s.browRY = blend(s.browRY, 0.54f, u)
+                    }
+                    s.cheek = blend(s.cheek, 0.96f, u)
+                    turn(-8f * d, 4f, -15f * d, u); s.extraX -= 28f * d * u * pxToGl
+                }
+                "jump" -> {
+                    fun hop(from: Float, to: Float): Float { val p = sat((a - from) / (to - from)); return p * (1f - p) * 4f }
+                    val lift = hop(0.19f, 0.80f) + 0.61f * hop(0.94f, 1.42f)
+                    val land = env(0f, 0.14f, 0.19f, 0.30f) + env(0.69f, 0.82f, 0.9f, 1.03f) + 0.62f * env(1.32f, 1.44f, 1.49f, 1.79f)
+                    s.extraY += (87f * lift - 32f * land) * pxToGl
+                    s.angleY += 13f * lift - 9f * land; s.bodyY -= 6f * land
+                    s.hairBack += 0.7f * (land - lift); s.hairSide += 0.65f * (lift - land)
+                }
+                "giggle" -> {
+                    val laugh = env(0.06f, 0.28f, 1.41f, 1.95f)
+                    val c = 0.5f - 0.5f * cos(15f * a)
+                    val bounce = c * c * laugh
+                    closeEyes(laugh); smileEyes(laugh); s.mouthForm = blend(s.mouthForm, 1f, laugh); s.cheek = blend(s.cheek, 0.84f, laugh)
+                    turn(7f, -12f + 7f * bounce, 11f, laugh)
+                    s.extraY += (23f * bounce - 19f * laugh) * pxToGl
+                    s.bodyY += 4f * bounce; s.hairFront += 0.43f * bounce
+                }
+                "sway" -> {
+                    val f = env(0f, 0.38f, 2.29f, 2.95f)
+                    val lead = sin(5f * a); val trail = sin(5f * a - 0.54f)
+                    turn(9f * lead, 3f * cos(10f * a), -19f * lead, f)
+                    s.extraX += 88f * trail * f * pxToGl; s.extraY -= 17f * cos(10f * a - 0.66f) * f * pxToGl
+                    s.bodyZ += 4f * f * (lead - trail); s.hairSide -= 0.69f * f * cos(5f * a - 0.54f)
+                }
+                "bounce" -> {
+                    val b = env(0f, 0.13f, 1.61f, 2.12f) * (1f - a * 0.27f)
+                    val beat = sin(10f * a) * b
+                    s.extraY -= 42f * beat * pxToGl
+                    s.bodyY -= 7f * beat; s.angleY -= 17f * sin(10f * a - 0.55f) * b
+                    s.angleZ += 8f * sin(5f * a) * b; s.hairBack += 0.62f * cos(10f * a) * b
+                }
+                "cheer" -> {
+                    val wind = env(0f, 0.27f, 0.31f, 0.55f)
+                    val up = env(0.29f, 0.52f, 1.11f, 1.83f)
+                    turn(9f * wind - 13f * up, 21f * up - 19f * wind, 21f * up - 9f * wind, maxOf(wind, up))
+                    s.extraY += (43f * up - 48f * wind) * pxToGl; s.extraX += (59f * up - 18f * wind) * pxToGl
+                    s.bodyZ += 3f * up; s.hairFront -= 0.6f * env(0.3f, 0.45f, 0.51f, 0.94f)
+                    brows(0.92f, 0.72f, up)
+                }
+                "lean" -> {
+                    val approach = env(0.04f, 0.65f, 1.67f, 2.55f)
+                    s.zoom += 0.145f * approach
+                    eyes(0f, -0.05f, u); turn(-6f, -6f, 9f, env(0.14f, 0.78f, 1.43f, 2.46f))
+                    s.extraX -= 35f * approach * pxToGl; s.extraY -= 18f * env(0.64f, 1.06f, 1.22f, 1.77f) * pxToGl
+                    s.hairSide += 0.38f * env(0.12f, 0.54f, 0.69f, 1.28f)
+                }
+                "listen" -> {
+                    val f = env(0f, 0.46f, 1.52f, 2.24f)
+                    s.zoom += 0.064f * f
+                    turn(13f, -4f, 19f, f); eyes(-0.29f, 0.18f, f)
+                    s.extraX += 72f * f * pxToGl; s.bodyX += 3f * f; s.browRY = blend(s.browRY, 0.69f, f)
+                    s.angleY -= 7f * env(0.79f, 1.06f, 1.1f, 1.35f)
+                }
+                "recoil" -> {
+                    val shock = env(0f, 0.15f, 0.32f, 0.75f)
+                    val recover = env(0.44f, 0.78f, 0.85f, 1.49f)
+                    s.zoom -= 0.09f * shock
+                    s.extraX += (39f * shock - 14f * recover) * pxToGl; s.extraY += (34f * shock + 14f * recover) * pxToGl
+                    s.angleY += 22f * shock - 10f * recover; s.bodyY += 7f * shock - 4f * recover
+                    s.angleZ -= 13f * shock + 6f * recover; s.hairFront -= 0.62f * env(0.05f, 0.26f, 0.33f, 0.74f)
+                    eyes(0f, 0f, u); closeEyes(env(0.58f, 0.64f, 0.69f, 0.8f))
+                }
+                "double_take" -> {
+                    val glance = env(0.03f, 0.19f, 0.38f, 0.67f) + env(0.75f, 0.9f, 1.64f, 2.13f)
+                    val turnHead = env(0.09f, 0.33f, 0.42f, 0.7f) + env(0.8f, 1.05f, 1.72f, 2.42f)
+                    val second = env(0.77f, 0.94f, 1.52f, 2.13f)
+                    eyes(0.93f, 0.11f, glance); turn(24f, 5f, 10f, turnHead)
+                    brows(0.97f, 0.91f, second)
+                    s.extraX += 49f * turnHead * pxToGl; s.extraY += 18f * second * pxToGl; s.zoom += 0.06f * second
+                }
+                "sulk" -> {
+                    val f = env(0.1f, 0.43f, 1.72f, 2.36f)
+                    eyes(-0.94f, 0.32f, env(0f, 0.22f, 1.37f, 1.71f)); turn(-27f, 7f, 12f, f)
+                    s.extraX -= 67f * f * pxToGl; s.bodyX -= 2f * f
+                    closeEyes(env(0.14f, 0.27f, 0.8f, 1.07f)); s.mouthForm = blend(s.mouthForm, -0.79f, f)
+                }
+                "doze" -> {
+                    val drop = env(0.03f, 1.27f, 1.49f, 1.74f)
+                    val startle = env(1.51f, 1.77f, 1.83f, 2.21f)
+                    closeEyes(env(0f, 0.81f, 1.5f, 1.64f)); turn(6f, -27f, 17f, drop)
+                    s.angleY += 17f * startle; s.bodyY += 5f * startle
+                    s.extraY -= (71f * drop - 24f * startle) * pxToGl; s.extraX += 31f * drop * pxToGl
+                    s.hairFront += 0.53f * drop - 0.48f * startle
+                    brows(0.89f, 0.89f, startle)
+                }
+                "up", "down" -> {
+                    val d = if (action.gesture == "up") 1f else -1f
+                    eyes(0.14f, 0.86f * d, env(0.01f, 0.19f, 1.24f, 1.68f))
+                    turn(5f, 24f * d, 3f, env(0.12f, 0.56f, 1.38f, 2.07f))
+                    s.extraY += 22f * d * u * pxToGl; s.hairFront -= 0.31f * d * u
+                }
+                "scan" -> {
+                    val l = env(0.03f, 0.17f, 0.71f, 1.05f); val r = env(0.71f, 0.95f, 1.69f, 1.96f)
+                    eyes(0.95f * (r - l), 0.09f, env(0f, 0.11f, 1.95f, 2.22f))
+                    val side = env(0.86f, 1.26f, 1.74f, 2.27f) - env(0.1f, 0.49f, 0.79f, 1.23f)
+                    s.angleX += 20f * side; s.bodyX += 4f * side; s.extraX += 46f * side * pxToGl
+                }
+                "peek" -> {
+                    val hide = env(0f, 0.48f, 0.61f, 0.93f)
+                    val appear = env(0.38f, 0.91f, 1.67f, 2.52f)
+                    s.extraX -= 46f * hide * pxToGl; s.extraY -= (42f * hide - 18f * appear) * pxToGl
+                    turn(-14f * hide + 12f * appear, -10f * hide + 6f * appear, -12f * hide + 15f * appear, maxOf(hide, appear))
+                    eyes(0.45f * appear, 0.1f * appear, appear)
+                }
+            }
+        }
+
         private fun stepMotion(t: Double): FloatArray {
             val dt = if (lastT < 0) 1f / 30f else (t - lastT).toFloat().coerceIn(0.001f, 0.05f)
             lastT = t
@@ -257,14 +539,29 @@ internal class Live2DView(context: Context) : GLSurfaceView(context) {
 
             val px: Float; val py: Float; val pAge: Float
             val waveP: Float; val winkP: Float; val jumpP: Float
-            val poseExp: String; val poseGes: String; val poseAge: Float; val poseW: Float
+            var activePose: PoseAction?
+            var fadingPose: PoseAction?
+            var fadingAge: Float
             synchronized(lock) {
                 px = ptrX; py = ptrY; pAge = (t - ptrAt).toFloat()
                 waveP = sat(((t - (tracks["wave"] ?: -20.0)) / 2.85).toFloat())
                 winkP = sat(((t - (tracks["wink"] ?: -20.0)) / 2.35).toFloat())
                 jumpP = sat(((t - (tracks["jump"] ?: -20.0)) / 2.18).toFloat())
-                poseExp = curPoseExp; poseGes = curPoseGes
-                poseAge = (t - curPoseStart).toFloat(); poseW = curPoseWeight
+                val cur = curPose
+                if (cur != null && cur.nextGesture != null && t >= cur.changeAt) {
+                    val nextG = cur.nextGesture!!
+                    prevPose = cur
+                    prevPoseEnd = t
+                    curPose = PoseAction(cur.expression, nextG, t, cur.weight)
+                } else if (cur != null && t - cur.start > 3.25) {
+                    curPose = null
+                }
+                if (prevPose != null && t - prevPoseEnd > 0.25) {
+                    prevPose = null
+                }
+                activePose = curPose
+                fadingPose = prevPose
+                fadingAge = (t - prevPoseEnd).toFloat()
             }
 
             val w = spring("wave", range(0f, 0.17f, waveP) * range(1f, 0.78f, waveP), dt, 22f, 0.87f)
@@ -294,89 +591,38 @@ internal class Live2DView(context: Context) : GLSurfaceView(context) {
             val wink = range(0.13f, 0.29f, winkP) * range(0.83f, 0.68f, winkP)
             val bow = w * range(0.11f, 0.34f, waveP) * range(0.68f, 0.39f, waveP)
 
-            var angleX = 105f * yaw - 10f * w
-            var angleY = -120f * pitch - 25f * bow
-            var angleZ = 87f * roll - 8f * w
-            var eyeLOpen = 1f - maxOf(blink, joy, wink, bow)
-            var eyeROpen = 1f - maxOf(blink, joy, bow)
-            var eyeLSmile = maxOf(joy, wink, bow)
-            var eyeRSmile = maxOf(joy, bow)
-            var eyeBallX = ex
-            var eyeBallY = -ey
-            var browLY = 0.48f * k + 0.3f * focus
-            var browRY = 0.52f * j + 0.3f * focus
-            var mouthForm = 0.24f + 0.76f * maxOf(j, w, k)
-            var cheek = 0.85f * k + 0.5f * j
-            var bodyX = sway / 9f
-            var bodyY = -9f * bow - 1.8f * breath
-            var bodyZ = 25f * roll
-            var hairFront = hair / 75f
-            var hairSide = ribbon / 65f
-            var hairBack = hair / 100f + flutter / 170f
-            var extraX = sway * 0.0005f
-            var extraY = (-lift * 0.0011f - bow * 0.10f - breath * 0.008f)
-            var zoom = 0f
+            val st = PoseState(
+                angleX = 105f * yaw - 10f * w,
+                angleY = -120f * pitch - 25f * bow,
+                angleZ = 87f * roll - 8f * w,
+                eyeLOpen = 1f - maxOf(blink, joy, wink, bow),
+                eyeROpen = 1f - maxOf(blink, joy, bow),
+                eyeLSmile = maxOf(joy, wink, bow),
+                eyeRSmile = maxOf(joy, bow),
+                eyeBallX = ex,
+                eyeBallY = -ey,
+                browLY = 0.48f * k + 0.3f * focus,
+                browRY = 0.52f * j + 0.3f * focus,
+                mouthForm = 0.24f + 0.76f * maxOf(j, w, k),
+                cheek = 0.85f * k + 0.5f * j,
+                bodyX = sway / 9f,
+                bodyY = -9f * bow - 1.8f * breath,
+                bodyZ = 25f * roll,
+                hairFront = hair / 75f,
+                hairSide = ribbon / 65f,
+                hairBack = hair / 100f + flutter / 170f,
+                extraX = sway * 0.0005f,
+                extraY = (-lift * 0.0011f - bow * 0.10f - breath * 0.008f),
+                zoom = 0f
+            )
 
-            // Blend AI / reply expression & gesture (without sleepy/doze)
-            if (poseExp.isNotEmpty() && poseAge in 0f..3.2f) {
-                fun env(s: Float, r: Float, h: Float, e: Float) = range(s, r, poseAge) * range(e, h, poseAge) * poseW
-                val pw = env(0f, 0.32f, 2.2f, 3.15f)
-                when (poseExp) {
-                    "smile" -> {
-                        mouthForm += pw * (1f - mouthForm)
-                        eyeLSmile += pw * (1f - eyeLSmile); eyeRSmile += pw * (1f - eyeRSmile)
-                        browLY += pw * (0.37f - browLY); browRY += pw * (0.37f - browRY)
-                        cheek += pw * (0.6f - cheek)
-                    }
-                    "shy" -> {
-                        cheek += pw * (1f - cheek); mouthForm += pw * (0.72f - mouthForm)
-                        angleX += pw * (-9f - angleX); angleY += pw * (-11f - angleY); angleZ += pw * (-9f - angleZ)
-                    }
-                    "surprised" -> {
-                        browLY += pw * (0.98f - browLY); browRY += pw * (0.98f - browRY)
-                        mouthForm += pw * (-0.36f - mouthForm)
-                        extraY += env(0f, 0.15f, 0.2f, 0.65f) * 0.05f
-                    }
-                    "worried" -> {
-                        browLY += pw * (-0.62f - browLY); browRY += pw * (-0.47f - browRY)
-                        mouthForm += pw * (-0.82f - mouthForm); angleZ += pw * (8f - angleZ)
-                    }
-                    "proud" -> {
-                        browLY += pw * (0.56f - browLY); angleY += pw * (14f - angleY)
-                        mouthForm += pw * (0.92f - mouthForm); cheek += pw * (0.36f - cheek)
-                    }
-                    "thinking" -> {
-                        browLY += pw * (0.62f - browLY); eyeBallX += pw * (0.68f - eyeBallX); eyeBallY += pw * (0.67f - eyeBallY)
-                        angleX += pw * (10f - angleX); angleZ += pw * (13f - angleZ)
-                    }
-                }
-                when (poseGes) {
-                    "nod" -> {
-                        val dip = env(0.01f, 0.29f, 0.32f, 0.58f) + 0.72f * env(0.51f, 0.77f, 0.81f, 1.14f)
-                        angleY -= 21f * dip; bodyY -= 3.7f * dip; extraY -= 0.04f * dip
-                    }
-                    "tilt" -> {
-                        val f = env(0f, 0.49f, 1.38f, 2.33f)
-                        angleZ += f * (-23f - angleZ)
-                    }
-                    "bow" -> {
-                        val b = env(0.02f, 0.58f, 1.11f, 1.94f)
-                        eyeLOpen *= 1f - b; eyeROpen *= 1f - b
-                        angleY += b * (-29f - angleY); extraY -= 0.11f * b
-                    }
-                    "cheer" -> {
-                        val up = env(0.25f, 0.52f, 1.11f, 1.83f)
-                        angleY += up * 18f; angleZ += up * 16f; extraY += 0.07f * up
-                    }
-                    "listen" -> {
-                        val f = env(0f, 0.46f, 1.52f, 2.24f)
-                        zoom += 0.06f * f; angleZ += f * 18f
-                    }
-                    "recoil" -> {
-                        val sh = env(0f, 0.15f, 0.32f, 0.75f)
-                        zoom -= 0.08f * sh; extraY += 0.05f * sh
-                    }
-                }
+            // Cross-fade previous pose out and apply AI-driven pose in
+            if (fadingPose != null && fadingAge in 0f..0.24f) {
+                val outFade = (1f - ease(fadingAge / 0.24f)) * fadingPose.weight
+                applyPoseAction(st, fadingPose, t, outFade)
+            }
+            if (activePose != null) {
+                applyPoseAction(st, activePose, t, activePose.weight)
             }
 
             // Mouth aperture strictly follows real audio RMS during speech
@@ -386,19 +632,23 @@ internal class Live2DView(context: Context) : GLSurfaceView(context) {
                 spring("mouth", maxOf(0.5f * w, 0.7f * j, 0.3f * k), dt, 35f, 0.85f)
             }
 
-            paramVal[0] = angleX; paramVal[1] = angleY; paramVal[2] = angleZ
-            paramVal[3] = eyeLOpen; paramVal[4] = eyeROpen; paramVal[5] = eyeLSmile; paramVal[6] = eyeRSmile
-            paramVal[7] = eyeBallX; paramVal[8] = eyeBallY
-            paramVal[9] = browLY; paramVal[10] = browRY
-            paramVal[11] = mouthY; paramVal[12] = mouthForm; paramVal[13] = cheek
-            paramVal[14] = bodyX; paramVal[15] = bodyY; paramVal[16] = bodyZ
-            paramVal[17] = hairFront; paramVal[18] = hairSide; paramVal[19] = hairBack
+            paramVal[0] = st.angleX; paramVal[1] = st.angleY; paramVal[2] = st.angleZ
+            paramVal[3] = st.eyeLOpen; paramVal[4] = st.eyeROpen; paramVal[5] = st.eyeLSmile; paramVal[6] = st.eyeRSmile
+            paramVal[7] = st.eyeBallX; paramVal[8] = st.eyeBallY
+            paramVal[9] = st.browLY; paramVal[10] = st.browRY
+            paramVal[11] = mouthY; paramVal[12] = st.mouthForm; paramVal[13] = st.cheek
+            paramVal[14] = st.bodyX; paramVal[15] = st.bodyY; paramVal[16] = st.bodyZ
+            paramVal[17] = st.hairFront; paramVal[18] = st.hairSide; paramVal[19] = st.hairBack
             paramVal[20] = 0.5f + 0.4f * breath
 
+            // Slow Lissajous pixel-shift to prevent OLED/LCD burn-in during 24/7 kiosk operation
+            val burnX = if (host.burnInProtection) (sin(t * 0.011 + 0.4) * 0.032).toFloat() else 0f
+            val burnY = if (host.burnInProtection) (cos(t * 0.0083 + 0.2) * 0.022).toFloat() else 0f
+
             // Exact bust-up framing matching original Echo Kohaku layout
-            val scale = 4.12f * (1f + zoom)
-            val offsetX = 0.47f + extraX
-            val offsetY = -1.83f + extraY
+            val scale = 4.12f * (1f + st.zoom)
+            val offsetX = 0.47f + st.extraX + burnX
+            val offsetY = -1.83f + st.extraY + burnY
             return floatArrayOf(scale, offsetX, offsetY)
         }
 
@@ -531,13 +781,22 @@ internal class Live2DView(context: Context) : GLSurfaceView(context) {
             bmp.recycle()
         }
 
-        private fun drawBackground() {
+        private fun drawBackground(t: Double) {
             GLES20.glDisable(GLES20.GL_BLEND)
             GLES20.glDisable(GLES20.GL_STENCIL_TEST)
             GLES20.glUseProgram(bgProg)
             GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
             GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, bgTexId)
             GLES20.glUniform1i(bgTexLoc, 0)
+            if (host.burnInProtection) {
+                val ox = (sin(t * 0.011) * 0.016).toFloat()
+                val oy = (cos(t * 0.0083) * 0.016).toFloat()
+                GLES20.glUniform2f(bgOffLoc, ox, oy)
+                GLES20.glUniform1f(bgScaleLoc, 0.96f)
+            } else {
+                GLES20.glUniform2f(bgOffLoc, 0f, 0f)
+                GLES20.glUniform1f(bgScaleLoc, 1f)
+            }
             GLES20.glEnableVertexAttribArray(bgPosLoc)
             GLES20.glEnableVertexAttribArray(bgUvLoc)
             GLES20.glVertexAttribPointer(bgPosLoc, 2, GLES20.GL_FLOAT, false, 0, quadPos)
@@ -551,8 +810,13 @@ internal class Live2DView(context: Context) : GLSurfaceView(context) {
             val vs = """
                 attribute vec2 aPos;
                 attribute vec2 aUv;
+                uniform vec2 uBgOffset;
+                uniform float uBgScale;
                 varying vec2 vUv;
-                void main() { vUv = aUv; gl_Position = vec4(aPos, 0.0, 1.0); }
+                void main() {
+                    vUv = (aUv - vec2(0.5)) * uBgScale + vec2(0.5) + uBgOffset;
+                    gl_Position = vec4(aPos, 0.0, 1.0);
+                }
             """.trimIndent()
             val fs = """
                 precision mediump float;
