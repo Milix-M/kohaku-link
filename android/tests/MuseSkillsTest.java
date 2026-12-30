@@ -23,6 +23,11 @@ public final class MuseSkillsTest {
    String key=full.startsWith("kohaku.")?full.substring(7):full;
    check(!tools.allowed(key,false,false,false));
    switch(key){
+    case "wol":case "device_status":
+     check(!tools.allowed(key,true,true,true,false));
+     check(!tools.allowed(key,false,false,true,true));
+     check(tools.allowed(key,true,false,false,true));
+     check(tools.allowed(key,false,true,false,true));break;
     case "notify":
      check(!tools.allowed(key,true,true,false));
      check(tools.allowed(key,false,false,true));break;
@@ -35,7 +40,20 @@ public final class MuseSkillsTest {
      check(tools.allowed(key,false,true,false));
    }
   }
-  check(names.size()==13 && names.contains("kohaku.health"));
+  check(names.size()==15 && names.containsAll(List.of("kohaku.wol","kohaku.device_status")) && names.contains("kohaku.health"));
+  PcRegistration empty=new PcRegistration(null,false);
+  JSONObject proposal=new JSONObject().put("mac","020000001011").put("ip","").put("tcp","").put("allow",false);
+  PcRegistration registered=empty.propose(proposal);
+  check(!registered.getAllowMuse() && registered.getTarget().address==null);
+  check(registered.snapshot().getString("suffix").equals("10:11") && !registered.snapshot().has("mac"));
+  proposal.put("mac","").put("ip","192.168.1.25").put("tcp","27036").put("allow",true);
+  reject(()->empty.propose(proposal));
+  PcRegistration updated=registered.propose(proposal);
+  check(updated.getTarget().mac.equals(registered.getTarget().mac) && updated.getAllowMuse());
+  check(updated.summary().contains("27036") && updated.summary().contains("オン"));
+  check(updated.propose(new JSONObject().put("remove",true)).equals(empty));
+  reject(()->updated.propose(proposal.put("allow","true")));
+  reject(()->updated.propose(proposal.put("allow",true).put("remove",true)));
   PendingEnd pending=new PendingEnd("owner","vm","body",1000,0,false);
   check(pending.equals(PendingEnd.Companion.decode(pending.encode())));
   check(pending.matches("owner","vm") && !pending.matches("owner","other") && !pending.matches("other","vm"));
@@ -111,6 +129,6 @@ public final class MuseSkillsTest {
    check(tools.failure(result).isEmpty()==(sent==ChatSendState.ACKNOWLEDGED));
    check(!tools.failure(new ChatResult(sent,null,List.of(),null,ChatProblem.TIMEOUT)).isEmpty());
   }
-  System.out.println("Muse SDK: 13 app commands, sound permissions, named chat persistence (incl. kohaku.avatar & display.card), permissions, avatar validation, audio/image and delivery checks passed.");
+  System.out.println("Muse SDK: 15 app commands, PC setup, sound permissions, named chat persistence (incl. kohaku.avatar & display.card), permissions, avatar validation, audio/image and delivery checks passed.");
  }
 }

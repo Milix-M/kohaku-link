@@ -47,6 +47,7 @@ if command -v javac >/dev/null 2>&1 && [ -n "$JSON_JAR" ] && [ -f "$JSON_JAR" ] 
   RUN_CLASSES=()
   for pair in \
     "android/src/EchoApi.java:android/tests/EchoApiTest.java:jp.kohaku.roomlink.EchoApiTest" \
+    "android/src/PcTarget.java:android/tests/PcTargetTest.java:jp.kohaku.roomlink.PcTargetTest" \
     "android/src/PhoneSetupServer.java:android/tests/PhoneSetupServerTest.java:jp.kohaku.roomlink.PhoneSetupServerTest"; do
     IFS=: read -r src tst cls <<< "$pair"
     if [ -f "$src" ] && [ -f "$tst" ]; then

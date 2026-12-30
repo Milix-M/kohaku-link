@@ -128,6 +128,52 @@ test('Hydrates current device settings and submits only changed fields across al
  assert.equal(timers.size,0)
 })
 
+test('Phone PC setup is optional, supports MAC alone and does not opt into Muse',async()=>{
+ const {fields:f,requests,submit}=phone({fragment:session.toString('base64url')+'.pc'})
+ assert.equal(f['pane-device'].classList.contains('active'),true)
+ assert.ok(f.pcSetup.open&&!f.pcSetup.hidden&&f.pcRemoveRow.hidden)
+ f.pcMac.value='02-ab-cd-ef-10-11';f.pcMac.dispatch('input')
+ await submit()
+ assert.deepEqual(payloadJson(decoded(requests[0])),{pc:{mac:'02:AB:CD:EF:10:11',ip:'',tcp:'',allow:false}})
+ assert.equal(f.pcMac.value,'')
+ assert.equal(phone({protocol:'file:'}).fields.pcSetup.hidden,true)
+})
+
+test('PC settings preserve the saved MAC, support reset and explicit removal',async()=>{
+ const initial={pc:{suffix:'10:11',ip:'192.168.1.25',tcp:'27036',allow:false}}
+ const {fields:f,requests,submit}=phone({initial})
+ assert.equal(f.pcMac.value,'')
+ assert.match(f.pcMac.placeholder,/10:11/)
+ assert.equal(f.pcTcp.value,'27036')
+ assert.equal(f.pcAdvanced.open,false)
+ f.pcRemove.checked=true;f.pcRemove.dispatch('change')
+ assert.ok(f.pcFields.hidden)
+ f.reset.onclick()
+ assert.ok(!f.pcFields.hidden&&!f.pcRemove.checked)
+ f.pcAllow.checked=true;f.pcAllow.dispatch('change')
+ await submit()
+ assert.deepEqual(payloadJson(decoded(requests[0])),{pc:{mac:'',ip:initial.pc.ip,tcp:'27036',allow:true}})
+ const edit=phone({initial})
+ edit.fields.pcRemove.checked=true;edit.fields.pcRemove.dispatch('change')
+ await edit.submit()
+ assert.deepEqual(payloadJson(decoded(edit.requests[0])),{pc:{remove:true}})
+})
+
+test('Invalid targets stay local and a failed PC submission has no offline fallback',async()=>{
+ const {fields:f,requests,submit}=phone({reply:400})
+ for(const [key,v] of [['pcAllow',true],['pcMac','FF:FF:FF:FF:FF:FF'],['pcMac','000000000000'],
+  ['pcIp','8.8.8.8'],['pcMac','02:00:00:00:00:10'],['pcTcp','65536'],['pcIp',''],['pcIp','192.168.1.25']]){
+  f[key][key==='pcAllow'?'checked':'value']=v;f[key].dispatch('change')
+  await submit()
+  assert.equal(requests.length,0)
+  assert.ok(f.note.textContent)
+ }
+ f.pcTcp.value='443';f.pcTcp.dispatch('input')
+ await submit()
+ assert.equal(requests.length,1)
+ assert.ok(f.fallback.hidden)
+})
+
 test('Failed Muse token submission never offers a QR fallback',async()=>{
  const {fields:f,requests,submit}=phone({reply:400})
  f.museToken.value='mgst_'+'A'.repeat(43)

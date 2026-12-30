@@ -17,6 +17,11 @@ header{font-size:12px;font-weight:700;letter-spacing:.16em;color:#ffcfd5}
 .pane.active{display:block}
 .card{background:#ffffff0d;border:1px solid #ffffff20;border-radius:16px;padding:12px 13px;margin-bottom:12px}
 .card h2{font-size:14px;color:#ffdec7;margin:0 0 8px;letter-spacing:.03em}
+#pcSetup summary{font-weight:700;cursor:pointer;padding:4px 0;color:#ffdec7}
+#pcSetup details{margin:10px 0}
+#pcSetup details summary{font-size:14px;color:#ded4ee}
+#pcSetup input[type=text]{font-size:16px}
+#pcSetup .row{margin-top:12px}
 .row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid #ffffff14}
 .row:first-of-type{border-top:0;padding-top:2px}
 #wakeReading{width:45%;min-width:0}
@@ -163,6 +168,32 @@ canvas{width:100%;display:block;border-radius:8px;image-rendering:pixelated}
 
 <!-- Tab: Device & Kiosk -->
 <section class="pane" id="pane-device">
+ <details class="card" id="pcSetup" hidden>
+  <summary>PCの起動（Wake on LAN）<span class="badge" id="pcBadge" hidden>登録済み</span></summary>
+  <div id="pcFields">
+   <div class="field">
+    <label for="pcMac" id="pcMacLabel">MACアドレス</label>
+    <input type="text" id="pcMac" placeholder="00:11:22:33:44:55" autocapitalize="characters" spellcheck="false" autocomplete="off">
+   </div>
+   <div class="row"><label for="pcAllow">MuseからPC操作を許可</label><input type="checkbox" id="pcAllow"></div>
+   <details id="pcStatus">
+    <summary>起動状態の確認（任意）</summary>
+    <div class="field">
+     <label for="pcIp">PCのIPv4アドレス</label>
+     <input type="text" id="pcIp" placeholder="192.168.1.100" spellcheck="false" autocomplete="off">
+    </div>
+    <details id="pcAdvanced">
+     <summary>詳細設定</summary>
+     <div class="field">
+      <label for="pcTcp">確認用TCPポート</label>
+      <input type="text" id="pcTcp" inputmode="numeric" placeholder="自動" autocomplete="off">
+     </div>
+     <p class="hint">自動で応答がない場合は、PCで起動中のサービスのポート番号を指定します。</p>
+    </details>
+   </details>
+  </div>
+  <div class="row" id="pcRemoveRow" hidden><label for="pcRemove">PCの登録を解除</label><input type="checkbox" id="pcRemove"></div>
+ </details>
  <div class="card">
   <h2>端末・キオスク運用</h2>
   <div class="row"><label for="wakeBoot">電源オンで自動起動</label><input type="checkbox" id="wakeBoot"></div>
@@ -201,6 +232,7 @@ const DEFAULTS={
  wakeBoot:true,kioskMode:true,wakeBackground:false
 }
 const BASE=Object.assign({},DEFAULTS,INITIAL||{})
+const pc=BASE.pc||{suffix:'',ip:'',tcp:'',allow:false}
 const BOOL_KEYS=['museVoice','museDirectCall','videoDefault','museRemote','museNotify','speakReplies','duck','cuesEnabled',
  'wakeEnabled','edgeEnabled','followEnabled','quietEnabled','cameraEnabled','burnInEnabled',
  'aiAvatarEnabled','wakeBoot','kioskMode','wakeBackground']
@@ -237,6 +269,19 @@ function syncWakePreset(v){
 
 function hydrate(){
  dirty.clear()
+ el('pcSetup').hidden=!direct
+ el('pcBadge').hidden=el('pcRemoveRow').hidden=!pc.suffix
+ el('pcRemove').checked=el('pcFields').hidden=false
+ el('pcMac').value=''
+ if(pc.suffix){
+  el('pcMacLabel').textContent='MACアドレス（変更時のみ）'
+  el('pcMac').placeholder='登録済み　••:••:••:••:'+pc.suffix
+ }
+ el('pcIp').value=pc.ip
+ el('pcTcp').value=pc.tcp
+ el('pcAllow').checked=pc.allow
+ el('pcStatus').open=!!pc.ip
+ el('pcAdvanced').open=false
  for(const k of ALL_KEYS){
   const node=el(k)
   if(!node)continue
@@ -270,6 +315,46 @@ function markDirty(k){
  updateCount()
 }
 
+function markPc(){
+ const remove=el('pcRemove').checked
+ el('pcFields').hidden=remove
+ const changed=remove||val('pcMac')||val('pcIp')!==pc.ip||val('pcTcp')!==pc.tcp||el('pcAllow').checked!==pc.allow
+ if(direct&&changed)dirty.add('pc');else dirty.delete('pc')
+ updateCount()
+}
+for(const k of ['pcMac','pcIp','pcTcp','pcAllow','pcRemove']){
+ el(k).addEventListener('change',markPc)
+ el(k).addEventListener('input',markPc)
+}
+
+function pcProposal(){
+ if(el('pcRemove').checked)return {remove:true}
+ const mac=val('pcMac').replace(/-/g,':').toUpperCase(),ip=val('pcIp'),tcp=val('pcTcp')
+ function invalid(message,field){
+  selectTab('device')
+  el('pcSetup').open=true
+  if(field!=='pcMac')el('pcStatus').open=true
+  if(field==='pcTcp')el('pcAdvanced').open=true
+  el(field).focus()
+  throw Error(message)
+ }
+ if(mac||!pc.suffix){
+  if(!/^(?:[0-9A-F]{2}:){5}[0-9A-F]{2}$|^[0-9A-F]{12}$/.test(mac)||
+     (parseInt(mac.slice(0,2),16)&1)||/^0+$/.test(mac.replace(/:/g,'')))
+   invalid('PCのMACアドレスを確認してください。','pcMac')
+ }
+ if(ip){
+  const parts=ip.split('.'),[a,b]=parts.map(Number)
+  if(parts.length!==4||parts.some(p=>!/^(0|[1-9][0-9]{0,2})$/.test(p)||Number(p)>255)||
+     !(a===10||a===172&&b>=16&&b<=31||a===192&&b===168))
+   invalid('PCのプライベートIPv4アドレスを確認してください。','pcIp')
+ }
+ if(tcp&&!ip)invalid('TCPポートを使う場合はIPv4アドレスを入力してください。','pcIp')
+ if(tcp&&(!/^[1-9][0-9]{0,4}$/.test(tcp)||Number(tcp)>65535))
+  invalid('TCPポートは1〜65535で指定してください。','pcTcp')
+ return {mac,ip,tcp,allow:el('pcAllow').checked}
+}
+
 function collectPatch(){
  const data={}
  const museToken=val('museToken')
@@ -279,7 +364,7 @@ function collectPatch(){
   data.museToken=museToken
  }
  for(const k of dirty){
-  data[k]=readField(k)
+  data[k]=k==='pc'?pcProposal():readField(k)
  }
  return data
 }
@@ -348,11 +433,13 @@ if(direct){
  try{
   const rawHash=location.hash.slice(1)
   const museFocus=rawHash.endsWith('.muse')
-  const fragment=rawHash.replace(/\.muse$/,'')
+  const pcFocus=rawHash.endsWith('.pc')
+  const fragment=rawHash.replace(/\.(muse|pc)$/,'')
   history.replaceState(null,'',location.pathname)
   if(!/^[\w-]{43}$/.test(fragment))throw Error()
   key=Uint8Array.from(atob(fragment.replace(/-/g,'+').replace(/_/g,'/')+'='),c=>c.charCodeAt(0))
-  selectTab(museFocus?'muse':'voice')
+  selectTab(pcFocus?'device':museFocus?'muse':'voice')
+  el('pcSetup').open=pcFocus
   expiry=setTimeout(()=>finish(false),300000)
  }catch{finish(false)}
 }else{
@@ -373,7 +460,7 @@ function tick(){
 }
 
 function showQR(){
- if(val('museToken'))return
+ if(val('museToken')||dirty.has('pc'))return
  try{
   const payload=encode()
   if(payload.length>1100)throw Error('設定の項目を分けて読み込んでください。')
@@ -411,7 +498,7 @@ async function send(){
  }catch{
   if(!key)return
   el('note').textContent='こはくの画面を確認してください。届いていない場合は、同じ Wi-Fi で再送するか、新しい QR を読み直してください。'
-  if(!val('museToken')){el('fallback').hidden=false;el('privacy').hidden=false}
+  if(!val('museToken')&&!dirty.has('pc')){el('fallback').hidden=false;el('privacy').hidden=false}
  }finally{
   plain.fill(0)
   clearTimeout(timeout);pending=null
