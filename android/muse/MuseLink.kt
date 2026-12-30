@@ -1,6 +1,9 @@
 package jp.kohaku.roomlink
 
 import android.Manifest
+import jp.nuits.muse.audio.*
+import jp.nuits.muse.rtc.VideoH264Sink
+import org.json.JSONArray
 import android.bluetooth.BluetoothManager
 import android.content.Context
 import android.os.Build
@@ -14,6 +17,10 @@ import org.json.JSONObject
 import java.io.File
 import java.util.UUID
 
+internal fun confirmsSideChat(id: String?, result: ChatResult): Boolean =
+    !id.isNullOrBlank() && result.sent == ChatSendState.ACKNOWLEDGED &&
+        result.receipt?.let { it.isThread && it.sessionId == id } == true
+
 /** Pure native Muse controller (WebView-free). Keeps existing token & BLE pairing storage intact. */
 internal class MuseLink(private val a: Main) {
     data class State(
@@ -24,13 +31,12 @@ internal class MuseLink(private val a: Main) {
         val bleName: String,
         val status: String,
         val connected: Boolean,
-        val provider: String,
+        val unreachable: Boolean,
         val voice: Boolean,
         val directCall: Boolean,
         val remote: Boolean,
         val notify: Boolean,
-        val agenda: Boolean,
-        val session: Int,
+        val chatName: String,
         val callMinutes: Int
     )
 
@@ -47,14 +53,48 @@ internal class MuseLink(private val a: Main) {
     private var pairing: AndroidBlePairingServer? = null
     private var afterPermission = false
     private var destroyed = false
-    private var active = false
+    @Volatile private var active = false
     private var bleName = ""
     private var status = ""
     private var vm: String? = null
-    private var service: GadgetService? = null
+    @Volatile private var service: GadgetService? = null
     private var connection: Job? = null
-    private var request: Job? = null
+    private var backingOff = false
+    private var unreachable = false
+    @Volatile private var request: Job? = null
     private var call: MuseCall? = null
+    private var callChat: String? = null
+    private var creatingChat = false
+    private val standby = CallStandby(store, scope)
+    private var retryEnd: Job? = null
+    @Volatile private var ending: Job? = null
+    private var lastCallStart = 0L
+    private var lastReadyMs = -1L
+    private var registeredAt = 0L
+    private var disconnects = 0
+    private var lastFailure = ""
+    private var isVideo = false
+    private var completedRetries = 0
+    private var lastEndAck = 0L
+    private val sound = AndroidSoundPlayer()
+    val soundPlaying get() = sound.state == SoundPlayer.State.BUSY
+    fun stopSound() = sound.interrupt()
+    private fun soundFor(owner: GadgetService, link: LinkSession) = object : SoundPlayer by sound {
+        private fun checkAccess() {
+            if (!active || service !== owner || owner.session !== link ||
+                !KohakuSkills.allowed("sound.play", isBusy(), prefs.getBoolean("remote", false), false))
+                throw CommandFailure("permission_required", "Enable remote control or open a conversation")
+            if (WakeService.muted(a)) throw CommandFailure("muted", "Muted")
+        }
+        override val state: SoundPlayer.State get() {
+            checkAccess()
+            return sound.state
+        }
+        override suspend fun play(mp3: ByteArray, limitMs: Int, beforeStart: () -> Unit): Int {
+            checkAccess()
+            return sound.play(mp3, limitMs) { checkAccess(); beforeStart() }
+        }
+    }
     private val permissions = arrayOf("android.permission.BLUETOOTH_CONNECT", "android.permission.BLUETOOTH_ADVERTISE")
 
     @Volatile var listener: Listener? = null
@@ -76,13 +116,12 @@ internal class MuseLink(private val a: Main) {
             bleName = bleName,
             status = status,
             connected = service?.session != null && vm != null,
-            provider = prefs.getString("provider", if (isPaired) "muse" else "local") ?: "local",
+            unreachable = unreachable,
             voice = prefs.getBoolean("voice", true),
-            directCall = prefs.getBoolean("directCall", false),
+            directCall = prefs.getBoolean("directCall", true),
             remote = prefs.getBoolean("remote", false),
             notify = prefs.getBoolean("notify", false),
-            agenda = prefs.getBoolean("agenda", false),
-            session = prefs.getInt("number", 1),
+            chatName = selectedChat(),
             callMinutes = prefs.getInt("callMinutes", 5).coerceIn(5, 60)
         )
     }
@@ -107,30 +146,123 @@ internal class MuseLink(private val a: Main) {
         }
     }
 
+    fun character() = prefs.getString("character", "").orEmpty()
+    fun endingCall() = WakeService.blocked(a)
+    private fun pending() = PendingEnd.decode(prefs.getString("pendingEnd", null))
+    fun needsConfirmation() = pending()?.let {
+        it.exhausted(System.currentTimeMillis()) || it.owner != prefs.getString("owner", null) || (vm != null && it.vm != vm)
+    } == true
+
+    // Only the SDK's failed end POST is persisted. No admission or microphone action is retried.
+    private fun saveEnd(owner: String, target: String, id: String, bytes: ByteArray) {
+        val body = bytes.decodeToString()
+        if (JSONObject(body).optString("call_id") != id || paired()?.pairingId != owner) return
+        val item = PendingEnd(owner, target, body, System.currentTimeMillis())
+        prefs.edit().putString("pendingEnd", item.encode()).commit()
+        ui.post { maintain(); emit() }
+    }
+
+    fun confirmEnded() {
+        if (!needsConfirmation()) return
+        retryEnd?.cancel()
+        prefs.edit().remove("pendingEnd").apply()
+        maintain()
+        emit()
+    }
+
+    private fun maintain() {
+        WakeService.refreshState()
+        if (destroyed) return
+        val owner = prefs.getString("owner", null) ?: return
+        val target = vm ?: return
+        val link = service?.session ?: return
+        if (ending != null || call != null) return
+        val saved = pending()
+        if (saved == null) {
+            if (active && a.has(Manifest.permission.RECORD_AUDIO) && !WakeService.muted(a)) standby.prepare(owner, target)
+            return
+        }
+        standby.stop()
+        if (!saved.matches(owner, target) || retryEnd?.isActive == true) return
+        retryEnd = scope.launch(Dispatchers.Main.immediate) {
+            var item: PendingEnd = saved
+            while (isActive && vm == target && service?.session === link && !item.exhausted(System.currentTimeMillis())) {
+                delay(item.delayMs())
+                if (item.exhausted(System.currentTimeMillis()) || vm != target || service?.session !== link || !link.isReadyAndOpen ||
+                    prefs.getString("owner", null) != owner || pending() != item) break
+                val result = try {
+                    withContext(Dispatchers.IO) { link.sendEndCall(item.body.encodeToByteArray(), 8000L) }
+                } catch (e: CancellationException) {
+                    currentCoroutineContext().ensureActive()
+                    EndCallResult.UNCONFIRMED
+                } catch (_: Exception) { EndCallResult.UNCONFIRMED }
+                if (pending() != item || prefs.getString("owner", null) != owner) break
+                if (result == EndCallResult.ACKNOWLEDGED) {
+                    prefs.edit().remove("pendingEnd").apply()
+                    completedRetries = item.tries + 1
+                    lastEndAck = android.os.SystemClock.elapsedRealtime()
+                    Log.i("KohakuMuse", "End acknowledged after retry")
+                    break
+                }
+                item = item.copy(tries = item.tries + 1, rejected = result == EndCallResult.REJECTED)
+                prefs.edit().putString("pendingEnd", item.encode()).apply()
+            }
+            emit()
+            if (pending() == null) maintain()
+        }
+    }
+
+    fun diagnostics(): JSONObject {
+        val now = android.os.SystemClock.elapsedRealtime()
+        val end = pending()
+        return JSONObject().put("sdk_version", "0.4.0")
+            .put("remote_enabled", prefs.getBoolean("remote", false))
+            .put("notifications_enabled", prefs.getBoolean("notify", false))
+            .put("direct_call", prefs.getBoolean("directCall", true))
+            .put("paired", paired() != null).put("control_connected", service?.session != null && vm != null)
+            .put("connected_seconds", if (vm == null) 0 else (now - registeredAt) / 1000)
+            .put("disconnects", disconnects).put("retry_waiting", backingOff)
+            .put("prewarm", standby.status()).put("prewarm_failures", standby.failures)
+            .put("last_call_warm", standby.lastWarm).put("last_ready_ms", lastReadyMs)
+            .put("last_call_error", lastFailure)
+            .put("call", when { endingCall() -> "ending"; call == null -> "idle"; isVideo -> "video"; else -> "voice" })
+            .put("last_end_retry_count", completedRetries)
+            .put("last_end_retry_ack_age_seconds", if (lastEndAck == 0L) -1L else (now - lastEndAck)/1000)
+            .put("end_age_seconds", end?.let { ((System.currentTimeMillis() - it.created)/1000).coerceAtLeast(0) } ?: 0)
+            .put("end_retry_active", retryEnd?.isActive == true).put("end_rejected", end?.rejected == true)
+            .put("pending_end", end != null).put("end_attempts", end?.tries ?: 0)
+            .put("end_confirmation_needed", needsConfirmation()).put("side_chat", prefs.contains("sideThread"))
+            .put("sound_playing", soundPlaying)
+    }
+
     fun resume() {
         active = true
         if (afterPermission) onPermissionResult()
-        connect()
+        ensureConnected()
+        maintain()
         emit()
     }
 
     fun pause() {
         active = false
+        standby.stop()
         endPairing()
         stopRequests()
     }
 
     fun muted() {
+        standby.stop()
         stopRequests()
     }
 
     fun shutdown() {
         destroyed = true
+        sound.close()
         endPairing()
         stopRequests()
         disconnect()
         scope.cancel()
-        ui.removeCallbacksAndMessages(null)
+        if (ending == null) ui.removeCallbacksAndMessages(null)
     }
 
     fun onPermissionResult() {
@@ -158,13 +290,21 @@ internal class MuseLink(private val a: Main) {
             return null
         }
         status = "Bluetooth を準備中…"
+        emit()
         lateinit var server: AndroidBlePairingServer
         try {
             server = AndroidBlePairingServer(a, store,
                 onStatusUpdate = { text ->
                     ui.post {
                         if (pairing === server) {
-                            status = if (text.contains("待機中")) "スマホの Muse で追加してください" else "登録を確認中…"
+                            val low = text.lowercase()
+                            status = when {
+                                text.contains("待機") || low.contains("wait") || low.contains("advertis") || low.contains("ready") ->
+                                    "Bluetooth 待機中 — スマホの Muse アプリで追加してください"
+                                text.contains("接続") || text.contains("確認") || low.contains("connect") || low.contains("pair") || low.contains("exchang") ->
+                                    "スマホと接続中… ペアリングを確認しています"
+                                else -> "Bluetooth 待機中 — スマホの Muse アプリで追加してください"
+                            }
                             emit()
                         }
                     }
@@ -176,7 +316,11 @@ internal class MuseLink(private val a: Main) {
                             pairing = null; bleName = ""
                             if (paired() != null) finishPairing()
                             else {
-                                status = if (reason.contains("時間")) "受付時間が終了しました" else "登録できませんでした。もう一度お試しください"
+                                status = if (reason.contains("時間") || reason.lowercase().contains("timeout")) {
+                                    "受付時間（10分）が終了しました。もう一度お試しください"
+                                } else {
+                                    "登録できませんでした。もう一度お試しください"
+                                }
                                 emit()
                             }
                         }
@@ -184,12 +328,21 @@ internal class MuseLink(private val a: Main) {
                 })
             pairing = server
             bleName = server.start(timeoutSeconds = 600).bleName
+            status = "Bluetooth 待機中 — スマホの Muse アプリで追加してください"
         } catch (_: Exception) {
             endPairing()
-            status = "Bluetooth とペアリングの設定を確認してください"
+            status = "Bluetooth を開始できません。端末の Bluetooth がオンか確認してください"
         }
         emit()
         return null
+    }
+
+    fun clearToken() {
+        if (paired() != null) return
+        endPairing()
+        store.clearSdkToken()
+        status = "トークンを消去しました"
+        emit()
     }
 
     fun cancelPairing() {
@@ -203,43 +356,95 @@ internal class MuseLink(private val a: Main) {
         endPairing()
         stopRequests()
         disconnect()
+        unreachable = false
         store.unpair()
         store.clearSdkToken()
-        prefs.edit().clear().putString("provider", "local").apply()
+        prefs.edit().clear().apply()
+        WakeService.prefs(a).edit().remove("wakeReading").apply()
+        MultiWake.refresh(a)
         emit()
     }
 
+    fun prepareCall() {
+        ensureConnected()
+        maintain()
+    }
+
     fun reconnect() {
-        stopRequests()
+        if (call != null) return
+        request?.cancel()
         disconnect()
         connect()
     }
 
-    fun newThread() {
-        if (request != null || paired() == null) return
-        prefs.edit()
-            .putString("thread", UUID.randomUUID().toString())
-            .putInt("number", prefs.getInt("number", 1) + 1)
-            .apply()
+    fun retryIfWaiting(): Boolean {
+        if (!active || destroyed || !backingOff || service?.session != null || call != null) return false
+        disconnect()
+        connect()
+        return true
+    }
+
+    fun ensureConnected(): Boolean {
+        if (retryIfWaiting()) return true
+        if (active) connect()
+        return false
+    }
+
+    private fun chats() = ChatBook(prefs.getString("chatBook", null),
+        prefs.getString("sideThread", null), prefs.getInt("number", 1))
+    fun chatNames() = chats().names()
+    fun threadFor(name: String) = chats().id(name).orEmpty()
+    fun selectedChat() = chats().label(prefs.getString("sideThread", null))
+    fun newName(value: String) = chats().run { validate(value.ifBlank { proposed() }) }
+    private fun select(book: ChatBook, name: String) {
+        prefs.edit().putString("chatBook", book.encode()).putString("sideThread", book.id(name))
+            .remove("thread").apply()
         emit()
+    }
+    fun selectChat(name: String) {
+        if (paired() == null || creatingChat) throw CommandFailure("busy", "いまは切り替えできません")
+        select(chats(), name)
+    }
+    private fun destinations() = JSONObject().put("names", JSONArray(chatNames()))
+        .put("current_call", callChat ?: JSONObject.NULL).put("next", selectedChat())
+
+    private suspend fun createChat(owner: GadgetService, name: String, target: Listener): JSONObject {
+        val link = owner.session ?: throw CommandFailure("offline", "Disconnected")
+        if (creatingChat || (request != null && call == null))
+            throw CommandFailure("busy", "Chat creation already in progress")
+        val label = chats().validate(name)
+        creatingChat = true
+        try {
+            val approved = withTimeoutOrNull(30000) {
+                target.onDeviceSkill("chat.confirm", JSONObject().put("name", label)).optBoolean("approved")
+            } == true
+            if (!approved || !active || owner !== service || link !== owner.session ||
+                !KohakuSkills.allowed("chat.create", isBusy(), prefs.getBoolean("remote", false), false))
+                throw CommandFailure("cancelled", "Creation not confirmed")
+            val id = UUID.randomUUID().toString()
+            val receipt = withContext(Dispatchers.IO) { withTimeout(15000) { link.sendChat(ChatBook.INTRO, id) } }
+            if (!receipt.isThread || receipt.sessionId != id || service !== owner || link !== owner.session)
+                throw CommandFailure("not_confirmed", "Chat not confirmed")
+            select(chats().apply { add(label, id) }, label)
+            return destinations()
+        } finally {
+            creatingChat = false
+        }
     }
 
     fun updateOptions(
-        provider: String? = null,
         voice: Boolean? = null,
         directCall: Boolean? = null,
         remote: Boolean? = null,
         notify: Boolean? = null,
-        agenda: Boolean? = null,
         callMinutes: Int? = null
     ) {
         val edit = prefs.edit()
-        if (provider != null && provider in listOf("muse", "openai", "local")) edit.putString("provider", provider)
         if (voice != null) edit.putBoolean("voice", voice)
         if (directCall != null) edit.putBoolean("directCall", directCall)
+        if (remote == false) stopSound()
         if (remote != null) edit.putBoolean("remote", remote)
         if (notify != null) edit.putBoolean("notify", notify)
-        if (agenda != null) edit.putBoolean("agenda", agenda)
         if (callMinutes != null) edit.putInt("callMinutes", callMinutes.coerceIn(5, 60))
         edit.apply()
         emit()
@@ -247,16 +452,18 @@ internal class MuseLink(private val a: Main) {
 
     private fun finishPairing() {
         val owner = paired()?.pairingId ?: return
+        endPairing()
         if (prefs.getString("owner", null) != owner) {
+            WakeService.prefs(a).edit().remove("wakeReading").apply()
             prefs.edit()
                 .putString("owner", owner)
-                .putString("provider", "muse")
                 .putBoolean("voice", true)
-                .putString("thread", UUID.randomUUID().toString())
+                .putBoolean("directCall", true)
+                .remove("thread").remove("sideThread").remove("chatBook")
+                .remove("character").remove("pendingEnd")
                 .putInt("number", 1)
                 .putBoolean("remote", false)
                 .putBoolean("notify", false)
-                .putBoolean("agenda", false)
                 .apply()
         }
         if (active) connect()
@@ -270,7 +477,16 @@ internal class MuseLink(private val a: Main) {
         old?.stop()
     }
 
+    private fun resetTransport() {
+        standby.stop()
+        retryEnd?.cancel()
+        retryEnd = null
+    }
+
     private fun disconnect() {
+        resetTransport()
+        stopSound()
+        backingOff = false
         val old = service
         service = null
         vm = null
@@ -289,21 +505,58 @@ internal class MuseLink(private val a: Main) {
         val device = DeviceDescription("", "Kohaku Link", "2.0.0-native", modelName = "Echo Show 5", guide = KohakuSkills.guide)
         lateinit var current: GadgetService
         current = GadgetService(store, device,
-            commands = { KohakuSkills.list { name, args -> invokeSkill(current, name, args) } },
+            commands = {
+                KohakuSkills.list { name, args -> invokeSkill(current, name, args) } +
+                    soundPlayCommand(soundFor(current, this))
+            },
             onEvent = { event ->
                 ui.post {
                     if (service === current && !destroyed) {
+                        if (event is ServiceEvent.Connecting || event is ServiceEvent.Registered)
+                            backingOff = false
                         when (event) {
-                            is ServiceEvent.Registered -> { vm = event.vmId; status = "接続しました" }
-                            is ServiceEvent.Connecting -> { vm = null; status = "接続中…" }
+                            is ServiceEvent.Registered -> {
+                                unreachable = false
+                                if (vm != event.vmId) {
+                                    resetTransport()
+                                    registeredAt = android.os.SystemClock.elapsedRealtime()
+                                }
+                                vm = event.vmId
+                                event.museName?.trim()?.takeIf { it.isNotBlank() }?.let {
+                                    prefs.edit().putString("character", it.take(48)).apply()
+                                    MultiWake.refresh(a)
+                                }
+                                maintain()
+                                status = "接続しました"
+                                Log.i("KohakuMuse", "Control connected")
+                            }
+                            is ServiceEvent.Connecting -> { resetTransport(); vm = null; status = "接続中…" }
                             is ServiceEvent.TokenRefused, ServiceEvent.Unpaired -> {
-                                vm = null; status = "登録を確認してください"; stopRequests(); current.stop()
+                                unreachable = false
+                                vm = null; status = "登録を確認してください"; lostAccess(); current.stop()
                             }
                             is ServiceEvent.Disconnected, is ServiceEvent.Waiting -> {
-                                vm = null; status = "再接続を待っています"; stopRequests()
+                                when (event) {
+                                    is ServiceEvent.Waiting -> Log.i("KohakuMuse", "Control retry in ${event.delayMs} ms")
+                                    is ServiceEvent.Disconnected -> {
+                                        disconnects++
+                                        resetTransport()
+                                        unreachable = event.outcome == LinkOutcome.UNREACHABLE
+                                        Log.i("KohakuMuse", "Control link: ${event.outcome}")
+                                    }
+                                }
+                                backingOff = event is ServiceEvent.Waiting
+                                vm = null
+                                status = if (unreachable) "Muse サーバーに接続できません。再試行中です"
+                                    else "再接続を待っています"
+                                // Voice has its own transport. Do not cancel it on a control-link drop.
+                                if (call == null) request?.cancel()
                             }
                             is ServiceEvent.SdkTokenChanged -> status = "トークンが変わりました。登録を確認してください"
-                            is ServiceEvent.CommandsOmitted -> status = "一部の端末操作を登録できませんでした"
+                            is ServiceEvent.CommandsOmitted -> {
+                                status = "一部の端末操作を登録できませんでした"
+                                Log.w("KohakuMuse", "Some device commands were omitted")
+                            }
                         }
                         emit()
                     }
@@ -319,7 +572,9 @@ internal class MuseLink(private val a: Main) {
             } finally {
                 ui.post {
                     if (service === current) {
-                        service = null; vm = null; stopRequests()
+                        resetTransport()
+                        service = null; vm = null; backingOff = false
+                        if (paired() == null) lostAccess() else if (call == null) request?.cancel()
                         status = if (paired() != null) "接続できませんでした" else "登録を確認してください"
                         emit()
                     }
@@ -329,29 +584,63 @@ internal class MuseLink(private val a: Main) {
         emit()
     }
 
-    private suspend fun invokeSkill(owner: GadgetService, name: String, args: JSONObject): JSONObject {
-        val allowed = service === owner && owner.session != null && active && !destroyed &&
+    private suspend fun invokeSkill(owner: GadgetService, name: String, args: JSONObject): JSONObject = withContext(Dispatchers.Main.immediate) {
+        val diagnostics = (name == "health" || name == "status") && prefs.getBoolean("remote", false)
+        val allowed = service === owner && owner.session != null && (active || diagnostics) && !destroyed &&
             KohakuSkills.allowed(
                 name,
                 request?.isActive == true,
                 prefs.getBoolean("remote", false),
-                prefs.getBoolean("notify", false),
-                prefs.getBoolean("agenda", false)
+                prefs.getBoolean("notify", false)
             )
         if (!allowed) throw CommandFailure("permission_required", "Open Kohaku and enable this control")
         val target = listener ?: throw CommandFailure("busy", "Display busy")
-        return withTimeoutOrNull(8500) { target.onDeviceSkill(name, args) }
+        when (name) {
+            "chat.list" -> return@withContext destinations()
+            "chat.switch" -> {
+                selectChat(args.getString("name").trim())
+                return@withContext destinations()
+            }
+            "chat.create" -> return@withContext createChat(owner, args.getString("name"), target)
+        }
+        withTimeoutOrNull(8500) { target.onDeviceSkill(name, args) }
             ?: throw CommandFailure("busy", "Display busy")
     }
 
     fun isBusy(): Boolean = request?.isActive == true
     fun isInCall(): Boolean = call != null
 
+    private fun lostAccess() {
+        if (call != null) stopRequests() else request?.cancel()
+    }
+
     fun stopRequests() {
+        stopSound()
+        val current = request
+        if (call != null && current != null) {
+            WakeService.finishing = true
+            ending = current
+            current.invokeOnCompletion {
+                if (ending === current) {
+                    ui.post {
+                        if (ending !== current) return@post
+                        WakeService.finishing = false
+                        ending = null
+                        maintain()
+                        emit()
+                    }
+                }
+            }
+        }
         call?.end()
+        callChat = null
         call = null
         request?.cancel()
         request = null
+    }
+
+    fun maskReadyCue() {
+        call?.suppressCue(300)
     }
 
     fun playedCallSpeech() {
@@ -362,25 +651,38 @@ internal class MuseLink(private val a: Main) {
         call?.interrupt()
     }
 
-    fun ask(verb: String, text: String = "", mediaBase64: String = "", callback: (reply: String, error: String) -> Unit) {
+    fun ask(verb: String, text: String = "", mediaBase64: String = "", newConversation: Boolean = false, chatLabel: String = "", callback: (reply: String, error: String) -> Unit) {
         val session = service?.session
         val account = paired()
-        val thread = prefs.getString("thread", null)
-        if (session == null || account == null || vm == null || thread == null) {
-            ui.post { callback("", "Muse に接続できていません。スマホの Muse と通信状態を確認してください") }
+        val name = if (newConversation) try { newName(chatLabel) } catch (e: CommandFailure) {
+            callback("", e.message)
+            return
+        } else ""
+        val thread = if (newConversation) UUID.randomUUID().toString() else prefs.getString("sideThread", null)
+        if (session == null || account == null || vm == null) {
+            callback("", "Muse に接続できていません。スマホの Muse と通信状態を確認してください")
             return
         }
-        if (request?.isActive == true) {
-            ui.post { callback("", "前の依頼を処理中です") }
+        if (request != null || creatingChat) {
+            callback("", "前の依頼を処理中です")
             return
         }
         request = scope.launch {
+            val owner = coroutineContext.job
+            var created = false
             var answer = ""
             var problem = ""
             try {
                 val message = KohakuSkills.message(verb, text.take(1800), mediaBase64)
                 val result = session.sendAndWait(message, sessionId = thread, timeoutMs = 90000)
-                problem = KohakuSkills.failure(result)
+                created = newConversation && confirmsSideChat(thread, result)
+                problem = when {
+                    newConversation && result.sent == ChatSendState.REJECTED ->
+                        "Muse が新しい会話を受け付けませんでした。元の会話を続けます"
+                    newConversation && !created && result.sent == ChatSendState.ACKNOWLEDGED ->
+                        "新しい会話を確認できません。Muse の履歴を確認してください"
+                    else -> KohakuSkills.failure(result)
+                }
                 if (problem.isEmpty()) answer = result.reply.orEmpty().take(12000)
             } catch (_: CancellationException) {
                 problem = "処理を中止しました"
@@ -391,6 +693,10 @@ internal class MuseLink(private val a: Main) {
                 val aOut = answer
                 val pOut = problem
                 ui.post {
+                    if (request !== owner) return@post
+                    if (created && prefs.getString("owner", null) == account.pairingId) {
+                        select(chats().apply { add(name, checkNotNull(thread)) }, name)
+                    }
                     request = null
                     callback(aOut, pOut)
                 }
@@ -398,48 +704,83 @@ internal class MuseLink(private val a: Main) {
         }
     }
 
-    fun startCall(minutes: Int = currentState().callMinutes, onEnded: (error: String) -> Unit) {
+    fun startCall(minutes: Int = currentState().callMinutes, video: VideoH264Sink? = null, oneTimeThread: String? = null, onEnded: (error: String) -> Unit) {
         val session = service?.session
         val target = vm
         val account = paired()
-        val thread = prefs.getString("thread", null)
-        if (session == null || account == null || target == null || thread == null) {
-            ui.post { onEnded("Muse に接続できていません。スマホの Muse と通信状態を確認してください") }
+        if (endingCall() || ending != null) {
+            onEnded("前の通話の終了を確認中です")
             return
         }
-        if (request?.isActive == true) {
-            ui.post { onEnded("前の依頼を処理中です") }
+        val thread = (oneTimeThread ?: prefs.getString("sideThread", null))?.takeIf { it.isNotEmpty() }
+        if (session == null || account == null || target == null) {
+            onEnded("Muse に接続できていません。スマホの Muse と通信状態を確認してください")
+            return
+        }
+        if (request != null) {
+            onEnded("前の依頼を処理中です")
             return
         }
         if (WakeService.muted(a) || !a.has(Manifest.permission.RECORD_AUDIO)) {
-            ui.post { onEnded("マイクを確認してください") }
+            onEnded("マイクを確認してください")
             return
         }
-        val live = MuseCall(scope) { ev ->
+        lastCallStart = android.os.SystemClock.elapsedRealtime()
+        lastReadyMs = -1L
+        lastFailure = ""
+        isVideo = video != null
+        lateinit var live: MuseCall
+        live = MuseCall(scope) { ev ->
+            val generation = live.generation
             val what = ev.optString("event")
             val txt = ev.optString("text")
-            ui.post { if (call != null) listener?.onCallEvent(what, txt) }
+            ui.post {
+                if (call !== live || generation != live.generation) return@post
+                if (what == "ready") lastReadyMs = android.os.SystemClock.elapsedRealtime() - lastCallStart
+                if (what == "ready") Log.i("KohakuMuse", if (video == null) "Voice ready" else "Video ready")
+                listener?.onCallEvent(what, txt)
+            }
         }
+        stopSound()
+        live.soundPlaying = { soundPlaying }
+        callChat = if (oneTimeThread == null) selectedChat() else "一時指定"
         call = live
         request = scope.launch {
             var problem = ""
             try {
-                if (!session.openSideChat(thread).exists) {
-                    session.sendChat("こはく専用の音声通話を始めます。次の発話を待ってください。", sessionId = thread)
+                // Old "thread" values included placeholders and main-chat identifiers.
+                // Use the same destination for calls and messages, and never fall back from a side chat.
+                if (thread != null && !withTimeout(10_000) { session.openSideChat(thread).exists }) {
+                    problem = "この会話は Muse で利用できません。新しい会話を始めてください"
+                } else {
+                    Log.i("KohakuMuse", "Call start, side chat=${thread != null}")
+                    live.run(standby, account.pairingId, target, account.nodeId, thread, minutes.coerceIn(1, 60), video) { id, bytes ->
+                        saveEnd(account.pairingId, target, id, bytes)
+                    }
                 }
-                live.run(store, target, account.nodeId, thread, minutes.coerceIn(1, 60))
+            } catch (_: TimeoutCancellationException) {
+                problem = "Muse への接続がタイムアウトしました"
             } catch (_: CancellationException) {
                 problem = ""
+            } catch (e: HttpStatusException) {
+                Log.w("KohakuMuse", "Voice HTTP ${e.status}")
+                problem = "Muse が通話を開始できませんでした（HTTP ${e.status}）"
             } catch (e: Exception) {
                 Log.w("KohakuMuse", "Call ended: " + e.javaClass.simpleName)
-                problem = "通話できませんでした。接続とマイクを確認してください"
+                problem = "Muse との通話が途切れました"
             } catch (_: LinkageError) {
                 problem = "この端末では通話機能を読み込めませんでした"
             } finally {
                 val err = problem
                 ui.post {
+                    if (call !== live) return@post
                     call = null
+                    callChat = null
+                    stopSound()
                     request = null
+                    lastFailure = err
+                    maintain()
+                    emit()
                     onEnded(err)
                 }
             }

@@ -68,7 +68,7 @@ def pack(libs):
     with zipfile.ZipFile('base.apk','a',compression=zipfile.ZIP_DEFLATED) as z:
         for index,path in enumerate(dex_files(libs),2):
             z.write(path,f'classes{index}.dex')
-        for name in ('core','media-rtc'):
+        for name in ('core','media-rtc','wakeword'):
             with zipfile.ZipFile(cache/(name+'.aar')) as aar:
                 for item in aar.namelist():
                     if item.endswith('/'):continue

@@ -19,14 +19,8 @@ import java.util.concurrent.*;
 
 /** Native platform controls: smooth auto-dimming, audio focus ducking, volume, brightness, status. */
 final class EchoPlatform implements SensorEventListener {
- interface Listener {
-  void onBrightnessResult(String message);
-  void onStateChanged();
- }
-
  private final Main a;
  private final Handler ui = new Handler(Looper.getMainLooper());
- final EchoOnline online;
  final PhoneSetup phone;
  final ExecutorService worker = Executors.newSingleThreadExecutor();
  private final long started = SystemClock.elapsedRealtime();
@@ -41,19 +35,11 @@ final class EchoPlatform implements SensorEventListener {
  private volatile float override = -1f;
  private ValueAnimator dimmer;
  private float targetOverride = -1f;
- private int lastBand = -1, nextBand = -1, delayedBrightness = -1;
- private long deadline = 0;
- private boolean grantedScreen;
- private volatile Listener listener;
+ private int lastBand = -1, nextBand = -1;
 
  EchoPlatform(Main activity) {
   a = activity;
-  online = new EchoOnline(activity);
-  phone = new PhoneSetup(activity, online, worker);
- }
-
- void setListener(Listener l) {
-  listener = l;
+  phone = new PhoneSetup(activity, worker);
  }
 
  void create() {
@@ -67,31 +53,16 @@ final class EchoPlatform implements SensorEventListener {
       .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
     .setOnAudioFocusChangeListener(change -> { if (change == AudioManager.AUDIOFOCUS_LOSS) ducked = false; }, ui)
     .setAcceptsDelayedFocusGain(false).build();
-  online.create();
  }
 
  void resume() {
   active = true;
-  online.resume();
   watchLight();
-  if (grantedScreen) {
-   int value = delayedBrightness;
-   boolean valid = SystemClock.elapsedRealtime() <= deadline;
-   cancelBrightness();
-   if (valid && value >= 0) {
-    String msg = Settings.System.canWrite(a) ? writeBrightness(value) : "許可されなかったので明るさは変えませんでした。";
-    Listener l = listener;
-    if (l != null) l.onBrightnessResult(msg);
-   }
-  }
-  Listener l = listener;
-  if (l != null) l.onStateChanged();
  }
 
  void pause() {
   active = false;
   phone.stop();
-  online.pause();
   unduck();
   watchLight();
  }
@@ -103,7 +74,6 @@ final class EchoPlatform implements SensorEventListener {
   phone.stop();
   unduck();
   watchLight();
-  online.destroy();
   worker.shutdownNow();
   ui.removeCallbacksAndMessages(null);
  }
@@ -123,48 +93,21 @@ final class EchoPlatform implements SensorEventListener {
   });
  }
 
- private void cancelBrightness() {
-  grantedScreen = false;
-  deadline = 0;
-  delayedBrightness = -1;
- }
-
  String setBrightnessPercent(int pct) {
   if (pct < 0 || pct > 100) return "0から100の間で指定してね。";
-  if (Settings.System.canWrite(a)) {
-   String res = writeBrightness(pct);
-   Listener l = listener;
-   if (l != null) ui.post(l::onStateChanged);
-   return res;
-  }
-  ui.post(() -> {
-   if (!active || grantedScreen) return;
-   Intent settings = new Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.fromParts("package", a.getPackageName(), null));
-   delayedBrightness = pct;
-   grantedScreen = true;
-   deadline = SystemClock.elapsedRealtime() + 120000;
-   try { a.startActivity(settings); }
-   catch (RuntimeException e) {
-    cancelBrightness();
-    Listener l = listener;
-    if (l != null) l.onBrightnessResult("設定画面を開けませんでした。");
-   }
-  });
-  return "明るさを変えるには、システム設定の変更を許可してね。";
+  prefs.edit().putBoolean("dim", false).putInt("manualBrightness", pct).apply();
+  ui.post(this::watchLight);
+  return "画面の明るさを" + pct + "パーセントにしたよ。";
  }
 
- private String writeBrightness(int pct) {
-  ContentResolver cr = a.getContentResolver();
-  try {
-   int level = Math.max(1, Math.round(255 * pct / 100f));
-   if (Settings.System.putInt(cr, Settings.System.SCREEN_BRIGHTNESS, level)
-     && Settings.System.putInt(cr, Settings.System.SCREEN_BRIGHTNESS_MODE, Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL)) {
-    prefs.edit().putBoolean("dim", false).apply();
-    ui.post(this::watchLight);
-    return "画面の明るさを" + pct + "パーセントにしたよ。";
-   }
-  } catch (RuntimeException ignored) {}
-  return "画面の明るさを変更できませんでした。";
+ String brightnessMode() {
+  if (isAutoLight()) return "auto";
+  return prefs.contains("manualBrightness") ? "manual" : "system";
+ }
+
+ void setBrightnessMode(String mode) {
+  if ("manual".equals(mode)) setBrightnessPercent(displayBrightness());
+  else autoLight("auto".equals(mode));
  }
 
  int volumePercent(int value) {
@@ -179,7 +122,7 @@ final class EchoPlatform implements SensorEventListener {
  }
 
  void autoLight(boolean enabled) {
-  prefs.edit().putBoolean("dim", enabled).apply();
+  prefs.edit().putBoolean("dim", enabled).remove("manualBrightness").apply();
   ui.post(this::watchLight);
  }
 
@@ -199,10 +142,6 @@ final class EchoPlatform implements SensorEventListener {
 
  boolean isAutoLight() {
   return prefs != null && prefs.getBoolean("dim", false);
- }
-
- boolean canWriteSettings() {
-  return Settings.System.canWrite(a);
  }
 
  private void cancelDimmer() {
@@ -226,9 +165,9 @@ final class EchoPlatform implements SensorEventListener {
   if (targetOverride == value && (dimmer != null || override == value)) return;
   targetOverride = value;
   cancelDimmer();
-  if (!active) { applyWindowLevel(value); return; }
+  if (!active || value < 0f) { applyWindowLevel(value); return; }
   float start = override >= 0f ? override : systemLevel();
-  float end = value >= 0f ? value : systemLevel();
+  float end = value;
   if (Math.abs(end - start) < 0.01f) { applyWindowLevel(value); return; }
   final float finalValue = value;
   ValueAnimator anim = ValueAnimator.ofFloat(start, end);
@@ -270,7 +209,11 @@ final class EchoPlatform implements SensorEventListener {
   if (subscribed && sensors != null) sensors.unregisterListener(this);
   subscribed = false;
   lastBand = nextBand = lux = -1;
-  if (!needed) { windowLevel(-1f); return; }
+  if (!needed) {
+   int pct = active ? prefs.getInt("manualBrightness", -1) : -1;
+   windowLevel(pct < 0 ? -1f : Math.max(1f / 255f, pct / 100f));
+   return;
+  }
   if (light != null) {
    try { subscribed = sensors.registerListener(this, light, SensorManager.SENSOR_DELAY_NORMAL, ui); }
    catch (RuntimeException ignored) {}
@@ -301,7 +244,9 @@ final class EchoPlatform implements SensorEventListener {
  }
 
  int displayBrightness() {
-  if (override >= 0) return Math.round(override * 100);
+  int manual = prefs.getInt("manualBrightness", -1);
+  if (manual >= 0) return manual;
+  if (isAutoLight() && override >= 0) return Math.round(override * 100);
   return Math.round(Settings.System.getInt(a.getContentResolver(), Settings.System.SCREEN_BRIGHTNESS, 128) * 100f / 255);
  }
 
@@ -319,7 +264,7 @@ final class EchoPlatform implements SensorEventListener {
    d.put("microphone", a.has(Manifest.permission.RECORD_AUDIO) && !audio.isMicrophoneMute());
    d.put("light", light != null).put("lux", lux)
      .put("brightness", displayBrightness()).put("volume", volume());
-   d.put("write", Settings.System.canWrite(a)).put("dim", isAutoLight());
+   d.put("dim", isAutoLight()).put("brightnessMode", brightnessMode());
    d.put("duck", isDuckEnabled()).put("gain", gainDb());
   } catch (Exception ignored) {}
   return d;

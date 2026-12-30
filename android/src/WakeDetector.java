@@ -1,35 +1,11 @@
 package jp.kohaku.roomlink;
 
-import android.content.Context;
-import android.util.Base64;
-import java.io.ByteArrayOutputStream;
-import java.io.InputStream;
 import java.util.Arrays;
-import org.json.JSONArray;
 
 // Java port of wake.js for the foreground service. Keeps no recording beyond a
 // candidate utterance. Feature extraction and the CNN only run after silence.
 final class WakeDetector {
  static final int FRAME=320;
- static WakeDetector load(Context c)throws Exception{
-  ByteArrayOutputStream bytes=new ByteArrayOutputStream();
-  try(InputStream in=c.getAssets().open("wake-model.json")){
-   byte[] buf=new byte[4096];
-   for(int n;(n=in.read(buf))>0;)bytes.write(buf,0,n);
-  }
-  JSONArray layers=new JSONArray(bytes.toString("UTF-8"));
-  float[][] w=new float[4][];
-  double[][] b=new double[4][];
-  for(int i=0;i<4;i++){
-   JSONArray layer=layers.getJSONArray(i),bias=layer.getJSONArray(1);
-   byte[] packed=Base64.decode(layer.getString(2),Base64.DEFAULT);
-   double scale=layer.getDouble(0);
-   w[i]=new float[packed.length];b[i]=new double[bias.length()];
-   for(int j=0;j<w[i].length;j++)w[i][j]=(float)(packed[j]*scale);
-   for(int j=0;j<b[i].length;j++)b[i][j]=bias.getDouble(j);
-  }
-  return new WakeDetector(b,w);
- }
  private static final int N=512, B=26, D=13;
  private final double[] hann=new double[400],cos=new double[N],sin=new double[N];
  private final double[][] dct=new double[D][B],bias;
@@ -49,6 +25,7 @@ final class WakeDetector {
   for(int i=0;i<D;i++)for(int j=0;j<B;j++)dct[i][j]=Math.cos(Math.PI*(i+1)*(j+.5)/B);
  }
  void reset(){
+  candidate=null;
   base=.002;used=loud=quiet=count=pos=0;active=tooLong=false;
   for(short[] frame:ring)Arrays.fill(frame,(short)0);
  }
@@ -71,6 +48,7 @@ final class WakeDetector {
    if(used>145){used--;tooLong=true;}
    if(quiet>=(loud<=22?32:22)){
     double result=Double.NEGATIVE_INFINITY;
+    candidate=null;
     if(loud>=7&&!tooLong){
      int frames=used-Math.max(0,quiet-6);
      float[] a=new float[frames*FRAME];
@@ -79,6 +57,7 @@ final class WakeDetector {
       for(int j=0;j<FRAME;j++)a[i*FRAME+j]=row[j]/32768f;
      }
      result=score(a);
+     if(candidate!=null && onCandidate!=null)onCandidate.accept(a);
     }
     used=loud=quiet=count=0;active=tooLong=false;
     return result;
@@ -111,23 +90,25 @@ final class WakeDetector {
   for(int i=0;i<D;i++)for(int j=0;j<B;j++)row[i]+=dct[i][j]*band[j];
   return row;
  }
- private double score(float[] a){
+ java.util.function.Consumer<float[]> onCandidate;
+ float[] candidate;
+ float[] features(float[] a){
   int n=(a.length-400)/240+1;
-  if(n<29)return Double.NEGATIVE_INFINITY;
+  if(n<29)return null;
   double[] rms=new double[n];double peak=0;
   for(int t=0;t<n;t++){
    double sum=0;
    for(int i=0;i<400;i++){double sample=a[t*240+i];sum+=sample*sample;}
    rms[t]=Math.sqrt(sum/400);peak=Math.max(peak,rms[t]);
   }
-  if(peak<.008)return Double.NEGATIVE_INFINITY;
+  if(peak<.008)return null;
   double threshold=Math.max(.001,peak*.055);
   int lo=0,hi=n-1;
   while(lo<n&&rms[lo]<threshold)lo++;
   while(hi>=0&&rms[hi]<threshold)hi--;
   lo=Math.max(0,lo-2);hi=Math.min(n,hi+4);
   n=hi-lo;
-  if(n<29||n>150)return Double.NEGATIVE_INFINITY;
+  if(n<29||n>150)return null;
   double[][] rows=new double[n][];
   double[] avg=new double[D];
   for(int i=0;i<n;i++){
@@ -151,6 +132,15 @@ final class WakeDetector {
    double t=i*(n-1)/71.;int j=Math.min((int)t,n-2);
    for(int k=0;k<14;k++)input[14*i+k]=(float)(frames[j][k]+(frames[j+1][k]-frames[j][k])*(t-j));
   }
+  return input;
+ }
+ private double score(float[] a){
+  float[] input=features(a);
+  if(input==null)return Double.NEGATIVE_INFINITY;
+  candidate=input;
+  return classify(input);
+ }
+ double classify(float[] input){
   float[] last=conv(conv(conv(input,14,0,5,2),24,1,5,3),32,2,3,3);
   double sum=bias[3][0];
   for(int i=0;i<last.length;i++)sum+=(double)last[i]*weights[3][i];

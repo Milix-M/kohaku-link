@@ -1,29 +1,46 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import vm from 'node:vm'
+import jsQR from './tests/vendor/jsQR.js'
 import {readFileSync} from 'node:fs'
 import {createDecipheriv,randomBytes,webcrypto} from 'node:crypto'
-import jsQR from './tests/vendor/jsQR.js'
 
 const read=file=>readFileSync(new URL(file,import.meta.url),'utf8')
 const form=read('./phone.html'),qr=read('./qr/package/qrcode.js'),gcm=read('./qr/phone-gcm.js')
 const session=randomBytes(32)
-function phone({protocol='http:',fragment=session.toString('base64url'),reply=202}={}){
- const events={},requests=[],timers=new Map()
- const fields={}
- for(const [,id,attrs] of form.matchAll(/ id="(\w+)"([^>]*)>/g)){
-  fields[id]={hidden:attrs.includes('hidden'),value:'',textContent:'',focus(){}}
+
+function makeField(id,attrs){
+ const listeners={}
+ const classes=new Set((attrs.match(/class="([^"]+)"/)?.[1]||'').split(/\s+/).filter(Boolean))
+ const dataTab=attrs.match(/data-tab="([^"]+)"/)?.[1]
+ const type=attrs.match(/type="([^"]+)"/)?.[1]||''
+ return {
+  id,type,hidden:attrs.includes('hidden'),value:'',checked:false,textContent:'',disabled:false,
+  dataset:dataTab?{tab:dataTab}:{},
+  classList:{toggle(c,on){if(on)classes.add(c);else classes.delete(c)},contains(c){return classes.has(c)}},
+  addEventListener(ev,fn){(listeners[ev]||=[]).push(fn)},
+  dispatch(ev){for(const fn of listeners[ev]||[])fn({target:this})},
+  focus(){},children:[],appendChild(node){this.children.push(node)}
  }
- function reset(){
-  for(const field of Object.values(fields))field.value=''
-  fields.mode.value='local'
+}
+
+function phone({protocol='http:',fragment=session.toString('base64url'),reply=202,initial={}}={}){
+ const events={},requests=[],timers=new Map(),fields={}
+ for(const [tag] of form.matchAll(/<[^>]+>/g)){
+  const id=tag.match(/\bid="([\w-]+)"/)?.[1]
+  if(id)fields[id]=makeField(id,tag)
  }
- reset()
+ const tabs=Object.values(fields).filter(f=>f.id.startsWith('tab-'))
+ const panes=Object.values(fields).filter(f=>f.id.startsWith('pane-'))
  const listen=(event,handler)=>events[event]=handler
  const location={protocol,hash:'#'+fragment,pathname:'/test-session'}
  const page={
-  document:{getElementById:id=>fields[id],addEventListener:listen},addEventListener:listen,
-  HTMLFormElement:{prototype:{reset}},atob,btoa,TextEncoder,AbortController,crypto:webcrypto,location,
+  document:{
+   createElement:()=>({}),getElementById:id=>fields[id],
+   querySelectorAll:sel=>sel==='.tab'?tabs:sel==='.pane'?panes:[],
+   addEventListener:listen
+  },
+  addEventListener:listen,atob,btoa,TextEncoder,AbortController,crypto:webcrypto,location,
   setTimeout(fn,ms){timers.set(ms,fn);return ms},clearTimeout(ms){timers.delete(ms)},
   setInterval(){},clearInterval(){},
   history:{replaceState(_,title,url){assert.equal(url,location.pathname);location.hash=''}},
@@ -31,11 +48,15 @@ function phone({protocol='http:',fragment=session.toString('base64url'),reply=20
  }
  page.window=page
  const context=vm.createContext(page)
- const template=form.replace('/* QR_LIB */',()=>qr).replace('/* PHONE_CRYPTO */',()=>protocol==='http:'?gcm:'')
+ const template=form
+  .replace('/* INITIAL_STATE */',()=>JSON.stringify(initial))
+  .replace('/* QR_LIB */',()=>qr)
+  .replace('/* PHONE_CRYPTO */',()=>protocol==='http:'?gcm:'')
  for(const [,script] of template.matchAll(/<script>([\s\S]*?)<\/script>/g))vm.runInContext(script,context)
  const submit=()=>fields.profile.onsubmit({preventDefault(){}})
  return {fields,submit,requests,events,timers,location}
 }
+
 function decoded(request){
  const {body}=request
  assert.equal(request.url,'/test-session')
@@ -47,40 +68,19 @@ function decoded(request){
  d.setAuthTag(body.subarray(-16))
  return Buffer.concat([d.update(body.subarray(12,-16)),d.final()]).toString()
 }
-function local(payload){
+
+function payloadJson(payload){
  assert.ok(payload.startsWith('KSET1|'))
  return JSON.parse(Buffer.from(payload.slice(6),'base64').toString())
 }
-test('Phone QR submits one encrypted profile, never sends the fragment, and clears credentials',async()=>{
- const {fields:f,submit,requests,location,timers}=phone()
- assert.equal(location.hash,'')
- assert.equal(f.send.textContent,'こはくに送る')
- f.city.value='岐阜市'
- f.aiKey.value='X'.repeat(300)
- f.switchToken.value='A'.repeat(260);f.switchSecret.value='B'.repeat(180);f.lightId.value='light'
- await Promise.all([submit(),submit()])
- assert.equal(requests.length,1)
- const payload=decoded(requests[0])
- assert.ok(payload.length>1100)
- assert.equal(Buffer.from(requests[0].body).includes(payload),false)
- assert.deepEqual(local(payload),{city:'岐阜市',weatherEnabled:true,aiEnabled:true,aiKey:'X'.repeat(300),
-  switchEnabled:true,switchToken:'A'.repeat(260),switchSecret:'B'.repeat(180),lightId:'light'})
- assert.equal(f.profile.hidden,true)
- assert.equal(f.finish.hidden,false)
- assert.match(f.next.textContent,/本体/)
- assert.equal(f.aiKey.value+f.switchToken.value+f.switchSecret.value,'')
- assert.equal(timers.size,0)
- await submit()
- assert.equal(requests.length,1)
-})
-test('Muse QR opens token entry, submits only the token and clears it',async()=>{
+
+test('Muse section includes token acquisition link and opens focused on .muse hash',async()=>{
+ assert.match(form,/href="https:\/\/gadgets\.muse\.ai\/settings\/sdk-tokens"/)
  const {fields:f,requests,submit,location}=phone({fragment:session.toString('base64url')+'.muse'})
  assert.equal(location.hash,'')
- assert.equal(f.mode.value,'muse')
- assert.equal(f.muse.hidden,false)
- assert.ok(f.remote.hidden&&f.local.hidden)
+ assert.equal(f['tab-muse'].classList.contains('active'),true)
+ assert.equal(f['pane-muse'].classList.contains('active'),true)
  const token='mgst_'+'A'.repeat(43)
- f.city.value='岐阜市'
  for(const input of ['wrong',token.slice(0,-1),token.slice(0,-1)+'B']){
   f.museToken.value=input
   await submit()
@@ -88,84 +88,141 @@ test('Muse QR opens token entry, submits only the token and clears it',async()=>
  }
  f.museToken.value=token
  await submit()
- assert.deepEqual(local(decoded(requests[0])),{museToken:token})
+ assert.deepEqual(payloadJson(decoded(requests[0])),{museToken:token})
  assert.equal(f.museToken.value,'')
  assert.ok(f.fallback.hidden)
  assert.equal(requests.length,1)
 })
-test('Failed Muse submission does not offer a QR containing the token',async()=>{
+
+test('Hydrates current device settings and submits only changed fields across all categories',async()=>{
+ const {fields:f,submit,requests,timers}=phone({
+  initial:{volume:40,brightness:60,burnInEnabled:true,kioskMode:true,museDirectCall:true,skyMode:'auto',voiceIndex:0}
+ })
+ assert.equal(f.volume.value,'40')
+ assert.equal(f.brightness.value,'60')
+ assert.equal(f.burnInEnabled.checked,true)
+ // No changes -> rejected locally
+ await submit()
+ assert.equal(requests.length,0)
+ assert.match(f.note.textContent,/変更された項目がありません/)
+
+ // Change settings across voice, screen, Muse, and kiosk (Muse-only, no OpenAI)
+ assert.equal(f.aiKey,undefined)
+ assert.equal(f.museProvider,undefined)
+ f.voiceIndex.value='1';f.voiceIndex.dispatch('change')
+ f.volume.value='75';f.volume.dispatch('change')
+ f.skyMode.value='night';f.skyMode.dispatch('change')
+ f.burnInEnabled.checked=false;f.burnInEnabled.dispatch('change')
+ f.kioskMode.checked=false;f.kioskMode.dispatch('change')
+ f.museCallMinutes.value='30';f.museCallMinutes.dispatch('change')
+
+ await Promise.all([submit(),submit()])
+ assert.equal(requests.length,1)
+ const body=payloadJson(decoded(requests[0]))
+ assert.deepEqual(body,{
+  voiceIndex:1,volume:75,skyMode:'night',burnInEnabled:false,kioskMode:false,
+  museCallMinutes:30
+ })
+ assert.equal(f.profile.hidden,true)
+ assert.equal(f.finish.hidden,false)
+ assert.equal(timers.size,0)
+})
+
+test('Failed Muse token submission never offers a QR fallback',async()=>{
  const {fields:f,requests,submit}=phone({reply:400})
- f.mode.value='muse';f.mode.onchange()
  f.museToken.value='mgst_'+'A'.repeat(43)
  await submit()
  assert.equal(requests.length,1)
  assert.ok(f.fallback.hidden)
- f.mode.value='local';f.mode.onchange()
- assert.equal(f.museToken.value,'')
 })
-test('Invalid input stays on the phone and manual retries use a fresh IV',async()=>{
- const {fields:f,submit,requests}=phone({reply:403})
- f.aiKey.value='short'
- await submit()
- assert.equal(requests.length,0)
- assert.match(f.note.textContent,/API/)
- f.mode.value='lan';f.mode.onchange()
- f.code.value='abcd-efgh-jklm-npqr'
- for(const host of ['127.0.0.1','192.168.1.256','172.32.1.1']){
-  f.host.value=host;await submit()
- }
- assert.equal(requests.length,0)
- f.host.value='192.168.1.2'
- await submit()
- assert.equal(f.fallback.hidden,false)
- assert.equal(f.inputs.disabled,false)
- assert.equal(requests.length,1)
- assert.equal(decoded(requests[0]),'KOH1|192.168.1.2|ABCDEFGHJKLMNPQR')
- await submit()
- assert.notDeepEqual(requests[0].body.subarray(0,12),requests[1].body.subarray(0,12))
- f.mode.value='wan';f.mode.onchange()
- f.code.value='X'.repeat(43)
- for(const host of ['http://test.example.com','https://test.example.com:65536','https://test.example.com/path']){
-  f.host.value=host;await submit()
- }
- assert.equal(requests.length,2)
- f.host.value='https://test.example.com'
- await submit()
- assert.equal(decoded(requests[2]),'KOH2|https://test.example.com|'+'X'.repeat(43))
-})
+
 test('Missing key, expiry and leaving the page invalidate the form',async()=>{
  for(const event of ['missing','expired','pagehide']){
   const {fields:f,submit,requests,timers,events}=phone(event==='missing'?{fragment:''}:{})
   if(event!=='missing'){
-   f.aiKey.value='X'.repeat(34)
+   f.museToken.value='mgst_'+'A'.repeat(43)
    if(event==='expired')timers.get(300000)()
    else events.pagehide()
   }
-  assert.equal(f.aiKey.value,'')
+  assert.equal(f.museToken.value,'')
   assert.equal(f.profile.hidden,true)
   assert.match(f.status.textContent,/QR/)
-  f.city.value='岐阜市'
+  f.volume.value='80';f.volume.dispatch('change')
   await submit()
   assert.equal(requests.length,0)
  }
 })
-test('Offline form still generates a scannable QR without a network request',async()=>{
- const {fields:f,requests,submit}=phone({protocol:'file:'})
+
+test('New speakers and manual brightness have stable device IDs',async()=>{
+ for(const id of [2,3,4]){
+  const {fields:f,submit,requests}=phone({initial:{brightness:60,brightnessMode:'system'}})
+  f.voiceIndex.value=String(id);f.voiceIndex.dispatch('change')
+  f.brightness.value='37';f.brightness.dispatch('input')
+  assert.equal(f.brightnessMode.value,'manual')
+  await submit()
+  assert.deepEqual(payloadJson(decoded(requests[0])),{voiceIndex:id,brightness:37,brightnessMode:'manual'})
+ }
+})
+
+test('Switching back to Android cancels unsaved slider edits',async()=>{
+ const {fields:f,submit,requests}=phone({initial:{brightness:75,brightnessMode:'system'}})
+ f.brightness.value='37';f.brightness.dispatch('input')
+ f.brightnessMode.value='system';f.brightnessMode.dispatch('change')
+ await submit()
+ assert.equal(requests.length,0)
+ assert.equal(f.brightness.value,'75')
+})
+
+test('Video call preference is separate from direct calling',async()=>{
+ const {fields:f,submit,requests}=phone({initial:{videoDefault:false,museDirectCall:true}})
+ f.videoDefault.checked=true;f.videoDefault.dispatch('change')
+ await submit()
+ assert.deepEqual(payloadJson(decoded(requests[0])),{videoDefault:true})
+})
+
+test('Only paired local chat names are offered and switching sends no thread ID',async()=>{
+ const {fields:f,submit,requests}=phone({initial:{musePaired:true,chatNames:['メイン','仕事'],chatName:'メイン'}})
+ assert.equal(f.chatRow.hidden,false)
+ assert.equal(f.chatName.children[1].textContent,'仕事')
+ f.chatName.value='仕事';f.chatName.dispatch('change')
+ await submit()
+ assert.deepEqual(payloadJson(decoded(requests[0])),{chatName:'仕事'})
+})
+
+test('Character reading can be changed and cleared without changing wake defaults',async()=>{
+ for(const reading of ['ヒマリ','']){
+  const {fields:f,submit,requests}=phone({initial:{wakeReading:'コハル'}})
+  f.wakeReading.value=reading
+  f.wakeReading.dispatch('input')
+  await submit()
+  assert.deepEqual(payloadJson(decoded(requests[0])),{wakeReading:reading})
+ }
+})
+
+test('Offline QR decodes to only the edited settings and closing clears it',async()=>{
+ const {fields:f,requests,submit}=phone({protocol:'file:',initial:{volume:40}})
  let rgba
  f.image.getContext=()=>{
   const size=f.image.width
   rgba=new Uint8ClampedArray(size*size*4).fill(255)
   return {fillRect(x,y,w,h){
    if(this.fillStyle==='#fff')return
-   for(let i=y;i<y+h;i++)for(let j=x;j<x+w;j++)rgba.fill(0,(i*size+j)*4,(i*size+j)*4+3)
+   for(let row=y;row<y+h;row++)for(let col=x;col<x+w;col++){
+    const offset=4*(row*size+col)
+    rgba.fill(0,offset,offset+3)
+   }
   }}
  }
- f.city.value='岐阜市'
+ f.wakeReading.value='ヒマリ'
+ f.wakeReading.dispatch('input')
  await submit()
  assert.equal(f.result.hidden,false)
- assert.deepEqual(local(jsQR(rgba,f.image.width,f.image.height).data),{city:'岐阜市',weatherEnabled:true})
+ const code=jsQR(rgba,f.image.width,f.image.height)
+ assert.ok(code,'The rendered QR must be readable')
+ assert.deepEqual(payloadJson(code.data),{wakeReading:'ヒマリ'})
  assert.equal(requests.length,0)
  f.close.onclick()
+ assert.equal(f.result.hidden,true)
  assert.equal(f.image.width,1)
- assert.equal(f.city.value,'')
+ assert.equal(f.wakeReading.value,'')
 })

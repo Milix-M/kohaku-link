@@ -15,6 +15,7 @@ extern "C" int32_t kohaku_tts_init(const uint8_t *yomi, size_t yomi_len,
                                    const uint8_t *tts, size_t tts_len);
 
 extern "C" int32_t kohaku_tts_speak(const uint8_t *utf8, size_t len, int32_t voice,
+                                    const uint8_t *extra, size_t extra_len,
                                     int16_t **out_ptr, size_t *out_samples);
 
 extern "C" void kohaku_tts_free(int16_t *ptr, size_t len);
@@ -119,10 +120,22 @@ Java_jp_kohaku_roomlink_LocalSpeech_synthesize(JNIEnv *env, jclass, jobject asse
     }
     int16_t *pcm = nullptr;
     size_t samples = 0;
+    // Only map the selected optional voice. Rust borrows these weights for one call.
+    static const char *const paths[] = {
+        nullptr, nullptr, "chibi/mimi.gguf", "chibi/shitora.gguf", "chibi/maid.gguf"
+    };
+    if (voice < 0 || size_t(voice) >= sizeof(paths) / sizeof(paths[0])) {
+        free(text);
+        return nullptr;
+    }
+    AAsset *extra = paths[voice] ? AAssetManager_open(manager, paths[voice], AASSET_MODE_BUFFER) : nullptr;
+    const auto *model = extra ? static_cast<const uint8_t *>(AAsset_getBuffer(extra)) : nullptr;
+    const auto bytes = extra ? AAsset_getLength64(extra) : 0;
     pthread_mutex_lock(&g_tts_lock);
     bool ok = ensure_tts_locked(manager) &&
-              kohaku_tts_speak(text, size_t(len), voice, &pcm, &samples) == 0;
+              kohaku_tts_speak(text, size_t(len), voice, model, size_t(bytes), &pcm, &samples) == 0;
     pthread_mutex_unlock(&g_tts_lock);
+    if (extra) AAsset_close(extra);
     free(text);
     if (!ok || !pcm || samples == 0 || samples > 24000 * 60) {
         if (pcm) kohaku_tts_free(pcm, samples);

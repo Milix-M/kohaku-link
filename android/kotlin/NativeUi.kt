@@ -117,6 +117,16 @@ internal object NativeUi {
                     canvas.drawArc(rect2, -48f, 96f, false, stroke)
                     canvas.drawArc(rect2, 132f, 96f, false, stroke)
                 }
+                "video" -> {
+                    canvas.drawRoundRect(w*.08f, h*.24f, w*.63f, h*.76f, s*.08f, s*.08f, stroke)
+                    path.reset()
+                    path.moveTo(w*.63f, h*.45f)
+                    path.lineTo(w*.90f, h*.28f)
+                    path.lineTo(w*.90f, h*.72f)
+                    path.lineTo(w*.63f, h*.55f)
+                    path.close()
+                    canvas.drawPath(path, stroke)
+                }
                 "camera" -> {
                     val left = cx - s * 0.38f; val right = cx + s * 0.38f
                     val top = cy - s * 0.24f; val bottom = cy + s * 0.32f
@@ -253,7 +263,7 @@ internal object NativeUi {
         }
 
     /** Compact single-line horizontal slider row (fits in 36dp instead of 68dp). */
-    fun sliderRow(c: Context, label: String, initial: Int, onCommit: (Int, SeekBar, TextView) -> Unit): LinearLayout {
+    fun sliderRow(c: Context, label: String, initial: Int, seek: SeekBar = SeekBar(c), onCommit: (Int, SeekBar, TextView) -> Unit): LinearLayout {
         val pct = TextView(c).apply {
             text = "$initial%"
             setTextColor(TEXT_ACCENT)
@@ -262,7 +272,7 @@ internal object NativeUi {
             gravity = Gravity.END
             minWidth = dp(c, 36)
         }
-        val seek = SeekBar(c).apply {
+        seek.apply {
             max = 100; progress = initial
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(s: SeekBar?, p: Int, fromUser: Boolean) { pct.text = "$p%" }
@@ -314,10 +324,12 @@ internal object NativeUi {
             }
             this.adapter = adapter
             setSelection(selectedIndex.coerceIn(0, maxOf(0, items.size - 1)), false)
-            var ready = false
+            var previous = selectedItemPosition
             onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
                 override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) {
-                    if (ready) onSelect(pos) else ready = true
+                    if (pos == previous) return
+                    previous = pos
+                    onSelect(pos)
                 }
                 override fun onNothingSelected(p: AdapterView<*>?) {}
             }

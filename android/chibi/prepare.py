@@ -40,6 +40,17 @@ def obtain(path, url, size, sha, offline):
     return path
 
 
+# Extra speaker checkpoints share the original Japanese reader and phone vocabulary.
+VOICES = (
+    ("mimi", "imaminet/chibi-tts-mimi", "b1e044ef20c54fafe30ed4f602a9000247dd7d33",
+     "chibi-tts-mimi-int4.gguf", 3101600, "72d1b2d29a1672184546a10319125dc4b781ae5e40202c46e72aa3e1fdbc11d6"),
+    ("shitora", "pipolll/chibi-tts-shitora", "9a7f2e890ed236de2a832d7aa3c6ae389b14da1e",
+     "chibi-runtime/chibi-tts-shitora-int4.gguf", 3101632, "3d9493dfc87c1a4332067b15a2009df1fa77fa51853cbee4092a951dacc61540"),
+    ("maid", "uezo/maid-k2-3481-chibi-tts", "2292b1cd5ee37b0d00de0b29c5b33f7c34a52d25",
+     "chibi-runtime/chibi-tts-int4.gguf", 3098592, "ca238cebe5d203a65f26cfaffb7460400152d6a7fb2eb023f0fe1c62075713e0"),
+)
+
+
 def stage(root, offline):
     archive = obtain(CACHE / 'runtime.tgz', RUNTIME, 814272, RUNTIME_SHA, offline)
     # Only files used by speech. Leave out LLMs, training data and type declarations.
@@ -75,6 +86,15 @@ def stage(root, offline):
             (root / rel).parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(src, root / rel)
             notices.append(file['file'] + '  SHA-256 ' + file['sha256'])
+    for key, repo, rev, filename, size, digest in VOICES:
+        url = f'https://huggingface.co/{repo}/resolve/{rev}/'
+        model = obtain(CACHE / (key + '.gguf'), url + filename, size, digest, offline)
+        shutil.copyfile(model, root / model.name)
+        notices.extend(['', f'{key}.gguf — {repo} (Apache-2.0)', url + filename, 'SHA-256 ' + digest])
+        if key == 'maid':
+            notice = obtain(CACHE / 'maidNOTICE', url + 'NOTICE', 2263,
+                            'faa38cea7359422f9bafd0509020a09ddfc5954ce08ebed1f5e5b01b908258fc', offline)
+            notices.append(notice.read_text(encoding='utf-8'))
     (root / 'NOTICE.txt').write_text('\n'.join(notices) + '\n', encoding='utf-8')
     shutil.copyfile(HERE / 'worker.mjs', root / 'worker.mjs')
 

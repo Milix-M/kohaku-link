@@ -10,12 +10,10 @@ import android.media.AudioRecord;
 import android.media.MediaRecorder;
 import android.os.*;
 import android.provider.Settings;
-import android.util.Base64;
 import android.util.Log;
 import java.io.*;
-import org.json.JSONArray;
 
-/** Foreground service for the optional, local "ねぇ、こはく" detector.
+/** Foreground service for the optional, local multi-phrase detector.
  *  It must be started while the room is visible. AudioRecord is only opened
  *  once the WebView has released the mic and another app is on screen.
  */
@@ -39,13 +37,18 @@ public final class WakeService extends Service {
  private final Runnable refreshLater=this::refresh;
 
  static SharedPreferences prefs(Context c){return c.getSharedPreferences(Main.class.getSimpleName(),MODE_PRIVATE);}
+ static boolean blocked(Context c){
+  return c.getSharedPreferences("museOptions",MODE_PRIVATE).contains("pendingEnd") || finishing;
+ }
+ static volatile boolean finishing;
+ static void refreshState(){if(current!=null)current.refresh();}
  static boolean active(){return current!=null;}
  static boolean listening(){WakeService s=current;return s!=null&&s.recording;}
  static boolean muted(Context c){return c.getSystemService(AudioManager.class).isMicrophoneMute();}
  static boolean canOpen(Context c){return Build.VERSION.SDK_INT<29||Settings.canDrawOverlays(c);}
  static boolean eligible(Context c){
   SharedPreferences p=prefs(c);
-  return p.getBoolean("wakeInRoom",false)&&p.getBoolean("wakeBackground",false)&&p.getBoolean("wakeEnabled",false)
+  return p.getBoolean("wakeInRoom",false)&&p.getBoolean("wakeBackground",false)&&p.getBoolean("wakeEnabled",true)
     &&c.checkSelfPermission(Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED;
  }
  static void watch(Context c,BroadcastReceiver r){
@@ -67,7 +70,7 @@ public final class WakeService extends Service {
  }
  private static Intent launch(Context c){
   return new Intent(c,Main.class).setAction(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-   .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
+   .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP|Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
  }
  static boolean open(Context c){
   if(!canOpen(c))return false;
@@ -131,10 +134,10 @@ public final class WakeService extends Service {
   main.removeCallbacks(start);main.removeCallbacks(refreshLater);
   threshold=prefs(this).getFloat("wakeThreshold",1);
   boolean mute=muted(this),screen=screenReady();
-  if(mute||visible||!screen){
+  if(mute||visible||!screen||blocked(this)){
    generation++;
    if(mute||!screen)pendingUntil=0;
-   update(mute?"マイクはオフです":visible?"こはくを表示中":"画面がオフのため待機を休止中");
+   update(mute?"マイクはオフです":visible?"こはくを表示中":blocked(this)?"終話を確認中":"画面がオフのため待機を休止中");
    return;
   }
   long left=pendingUntil-SystemClock.elapsedRealtime();
@@ -147,27 +150,30 @@ public final class WakeService extends Service {
   }
  }
  private void beginListening(){
-  if(closing||visible||worker!=null||!eligible(this)||muted(this)||!screenReady())return;
+  if(closing||visible||worker!=null||blocked(this)||!eligible(this)||muted(this)||!screenReady())return;
   int epoch=++generation;
   worker=new Thread(()->capture(epoch),"Kohaku-wake");
   worker.start();
  }
  private void capture(int epoch){
   AudioRecord audio=null;
+  MicLease lease=null;
   boolean match=false;
+  WakeStream detector=null;
   try{
-   WakeDetector detector=loadDetector();
+   detector=WakeStream.open(this);
    int rate=16000,mask=AudioFormat.CHANNEL_IN_MONO,pcm=AudioFormat.ENCODING_PCM_16BIT;
    int min=AudioRecord.getMinBufferSize(rate,mask,pcm);
    if(min<=0)throw new IllegalStateException();
-   if(generation!=epoch)return;
+   lease=MicLease.acquire();
+   if(lease==null||generation!=epoch||muted(this))return;
    audio=new AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION,rate,mask,pcm,Math.max(min*2,6400));
    if(audio.getState()!=AudioRecord.STATE_INITIALIZED)throw new IllegalStateException();
    if(generation!=epoch||muted(this))return;
    audio.startRecording();
    if(audio.getRecordingState()!=AudioRecord.RECORDSTATE_RECORDING)throw new IllegalStateException();
    recording=true;
-   main.post(()->{if(epoch==generation)update("「ねぇ、こはく」を待っています");});
+   main.post(()->{if(epoch==generation)update("呼びかけを待っています");});
    short[] frame=new short[WakeDetector.FRAME];
    int filled=0,ticks=0;
    while(generation==epoch){
@@ -177,14 +183,17 @@ public final class WakeService extends Service {
     if(filled==frame.length){
      filled=0;
      if(++ticks%25==0&&muted(this))break;
-     if(detector.feed(frame)>=threshold){match=true;break;}
+     if(detector.feed(frame,threshold)>=threshold){match=true;break;}
     }
    }
    detector.reset();
   }catch(Exception e){Log.w("KohakuWake","Local detector waiting: "+e.getClass().getSimpleName());}
   finally{
+   if(detector!=null)detector.close();
    recording=false;
-   if(audio!=null){try{audio.stop();}catch(IllegalStateException ignored){}audio.release();}
+   try {
+    if(audio!=null){try{audio.stop();}catch(IllegalStateException ignored){}audio.release();}
+   } finally { if(lease!=null)lease.close(); }
    final boolean detected=match;
    main.post(()->finished(epoch,detected));
   }
@@ -193,7 +202,7 @@ public final class WakeService extends Service {
   worker=null;
   if(closing)return;
   if(generation!=epoch||visible||!eligible(this)||muted(this)||!screenReady()){refresh();return;}
-  if(detected){
+  if(detected&&!blocked(this)){
    pendingUntil=SystemClock.elapsedRealtime()+12000;
    // If the OS doesn't allow a background activity launch the notification
    // still hands this one interaction to the user. No intent can forge it.
@@ -201,24 +210,5 @@ public final class WakeService extends Service {
   }else{
    update("マイクの再接続を待っています");main.postDelayed(refreshLater,3000);
   }
- }
- private WakeDetector loadDetector()throws Exception{
-  ByteArrayOutputStream bytes=new ByteArrayOutputStream();
-  try(InputStream in=getAssets().open("wake-model.json")){
-   byte[] buf=new byte[4096];
-   for(int n;(n=in.read(buf))>0;)bytes.write(buf,0,n);
-  }
-  JSONArray layers=new JSONArray(bytes.toString("UTF-8"));
-  float[][] w=new float[4][];
-  double[][] b=new double[4][];
-  for(int i=0;i<4;i++){
-   JSONArray layer=layers.getJSONArray(i),bias=layer.getJSONArray(1);
-   byte[] packed=Base64.decode(layer.getString(2),Base64.DEFAULT);
-   double scale=layer.getDouble(0);
-   w[i]=new float[packed.length];b[i]=new double[bias.length()];
-   for(int j=0;j<w[i].length;j++)w[i][j]=(float)(packed[j]*scale);
-   for(int j=0;j<b[i].length;j++)b[i][j]=bias.getDouble(j);
-  }
-  return new WakeDetector(b,w);
  }
 }

@@ -190,7 +190,7 @@ fn split_sentences(text: &str) -> Vec<String> {
     merged
 }
 
-fn synth_piece(state: &TtsState, piece: &str, voice: usize, depth: usize, out: &mut Vec<f32>) -> Result<(), String> {
+fn synth_piece(state: &TtsState, tts: &chibi_tts::model::Model<'_>, piece: &str, voice: usize, depth: usize, out: &mut Vec<f32>) -> Result<(), String> {
     if depth > 6 {
         return Ok(());
     }
@@ -204,7 +204,7 @@ fn synth_piece(state: &TtsState, piece: &str, voice: usize, depth: usize, out: &
         Ok(r) => r,
         Err(_) => {
             for sub in shorter(trimmed) {
-                synth_piece(state, &sub, voice, depth + 1, out)?;
+                synth_piece(state, tts, &sub, voice, depth + 1, out)?;
             }
             return Ok(());
         }
@@ -224,31 +224,27 @@ fn synth_piece(state: &TtsState, piece: &str, voice: usize, depth: usize, out: &
         return Ok(());
     }
     let devoiced = devoice(&named, &layer.pitch, &state.phones);
-    if devoiced.len() > state.tts.config.max_tokens.saturating_sub(12) {
+    if devoiced.len() > tts.config.max_tokens.saturating_sub(12) {
         for sub in shorter(trimmed) {
-            synth_piece(state, &sub, voice, depth + 1, out)?;
+            synth_piece(state, tts, &sub, voice, depth + 1, out)?;
         }
         return Ok(());
     }
     let ids: Vec<usize> = devoiced.iter()
         .map(|s| *state.symbol_id.get(s).or_else(|| state.symbol_id.get("<unk>")).unwrap_or(&0))
         .collect();
-    let pitch_levels = state.tts.config.pitch_values;
+    let pitch_levels = tts.config.pitch_values;
     let stress: Vec<usize> = layer.pitch.iter()
         .map(|&p| if pitch_levels == 4 { p as usize } else if p == 3 { 2 } else { p as usize })
         .collect();
-    let voice_name = if voice == 1 { "yamato" } else { "mio" };
-    let resolved_voice = state.tts.config.voices.iter()
-        .position(|v| v == voice_name)
-        .unwrap_or_else(|| voice.min(state.tts.config.voices.len().saturating_sub(1)));
     let opts = chibi_tts::model::Options {
-        voice: resolved_voice,
+        voice,
         speed: 1.0,
         pitch_shift: 0.0,
         pitch_range: 1.0,
         seed: 0,
     };
-    let res = state.tts.synthesize(&ids, &stress, &opts, None, None, |d| Ok::<_, String>(d))?;
+    let res = tts.synthesize(&ids, &stress, &opts, None, None, |d| Ok::<_, String>(d))?;
     out.extend_from_slice(&res.audio);
     Ok(())
 }
@@ -302,6 +298,7 @@ pub unsafe extern "C" fn kohaku_tts_init(
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn kohaku_tts_speak(
     utf8_text: *const u8, text_len: usize, voice: i32,
+    extra: *const u8, extra_len: usize,
     out_ptr: *mut *mut i16, out_samples: *mut usize,
 ) -> i32 {
     if utf8_text.is_null() || text_len == 0 || out_ptr.is_null() || out_samples.is_null() {
@@ -311,9 +308,27 @@ pub unsafe extern "C" fn kohaku_tts_speak(
         let text = std::str::from_utf8(unsafe { std::slice::from_raw_parts(utf8_text, text_len) }).ok()?;
         let guard = TTS.lock().ok()?;
         let state = guard.as_ref()?;
+        // Stored IDs 0 and 1 retain their original speakers. Never substitute a
+        // different voice when a model is missing or incompatible.
+        let name = *["mio", "yamato", "mimi", "shitora", "maid-k2-3481"].get(voice as usize)?;
+        let additional;
+        let tts = if voice < 2 {
+            &state.tts
+        } else {
+            if extra.is_null() || (extra as usize) % 4 != 0 || extra_len == 0 {
+                return None;
+            }
+            let bytes = unsafe { std::slice::from_raw_parts(extra, extra_len) };
+            additional = chibi_tts::model::Model::new(&chibi_core::gguf::read(bytes).ok()?).ok()?;
+            if additional.config.symbols != state.tts.config.symbols {
+                return None;
+            }
+            &additional
+        };
+        let speaker = tts.config.voices.iter().position(|v| v == name)?;
         let mut audio: Vec<f32> = Vec::new();
         for sentence in split_sentences(text) {
-            synth_piece(state, &sentence, voice.max(0) as usize, 0, &mut audio).ok()?;
+            synth_piece(state, tts, &sentence, speaker, 0, &mut audio).ok()?;
         }
         if audio.is_empty() {
             return None;

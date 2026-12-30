@@ -2,67 +2,334 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'; connect-src 'none'">
 <title>こはく Link　スマホ設定</title>
 <style>
-*{box-sizing:border-box}body{margin:0;color:#f9eff8;background:radial-gradient(ellipse at top left,#4a3658,transparent 65%),#181831;font:16px/1.6 system-ui,sans-serif;min-height:100dvh}
-main{width:min(100%,495px);margin:auto;padding:26px 20px}
+[hidden]{display:none!important}
+*{box-sizing:border-box}
+body{margin:0;color:#f9eff8;background:radial-gradient(ellipse at top left,#4a3658,transparent 65%),#181831;font:15px/1.55 system-ui,sans-serif;min-height:100dvh}
+main{width:min(100%,540px);margin:auto;padding:22px 16px 36px}
 fieldset{border:0;min-width:0;padding:0;margin:0}
-h1{font-size:25px;margin:0 0 18px}header{font-size:13px;font-weight:bold;letter-spacing:.16em;color:#ffcfd5}
-label,summary{display:block;margin:13px 0 4px;font-weight:600}input,button,select{font:inherit;border:none;border-radius:13px;width:100%;padding:12px}
-input,select{background:#171632;color:inherit;border:1px solid #85769a;margin-top:6px}
-input::placeholder{color:#b5aac9}
-select{font-weight:bold}
-button{background:linear-gradient(130deg,#ffe7bf,#ffc3d9);color:#31223b;font-weight:bold;margin-top:18px;cursor:pointer}
-details{background:#ffffff0b;margin:12px 0;border:1px solid #ffffff24;padding:12px;border-radius:15px}
-summary{display:list-item;margin:0;cursor:pointer}
-p,small{font-size:14px;color:#dfd3e8;margin:8px 0}
-#note{color:#ffe2aa}canvas{width:100%;display:block;border-radius:8px;image-rendering:pixelated}#result{position:fixed;inset:0;background:#17172f;overflow:auto}
-#result>div{width:min(100%,495px,66vh);padding:16px;margin:auto;text-align:center}#result p{color:#fff4d2}
-#close{margin-top:8px}#reset,#fallback{background:#ffffff14;color:white;margin-top:9px}
-#reset{background:transparent;color:#e2d6e9}
-#finish{margin-top:40px;outline:0}#finish h2{color:#ffe0c3;font-size:21px;margin:0 0 10px}
-#finish p{font-size:16px;line-height:1.8}#note:empty{display:none}
-button:disabled{opacity:.65}button:active{filter:brightness(.92)}
+h1{font-size:23px;margin:0 0 6px}
+header{font-size:12px;font-weight:700;letter-spacing:.16em;color:#ffcfd5}
+.lead{font-size:13px;color:#d6cbe8;margin:4px 0 14px}
+.tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:12px 0 14px}
+.tab{margin:0;padding:9px 4px;border:1px solid #ffffff26;border-radius:11px;background:#ffffff12;color:#ded4ee;font:700 13px/1.2 system-ui,sans-serif;cursor:pointer}
+.tab.active{background:linear-gradient(130deg,#ffe7bf,#ffc3d9);color:#2d1f3a;border-color:transparent}
+.pane{display:none}
+.pane.active{display:block}
+.card{background:#ffffff0d;border:1px solid #ffffff20;border-radius:16px;padding:12px 13px;margin-bottom:12px}
+.card h2{font-size:14px;color:#ffdec7;margin:0 0 8px;letter-spacing:.03em}
+.row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid #ffffff14}
+.row:first-of-type{border-top:0;padding-top:2px}
+#wakeReading{width:45%;min-width:0}
+.row label{margin:0;font-weight:600;flex:1}
+.field{margin:10px 0 4px}
+.field label{display:block;font-weight:600;margin:0 0 4px}
+input[type=text],input[type=password],input[type=number],select{font:inherit;border:1px solid #85769a;border-radius:11px;background:#171632;color:#fff7fb;padding:9px 11px}
+.field input[type=text],.field input[type=password],.field input[type=number],.field select{width:100%}
+.row select{min-width:142px;max-width:56%;font-weight:600}
+input::placeholder{color:#a89ec0}
+input[type=checkbox]{width:22px;height:22px;accent-color:#ffcae0;cursor:pointer;flex:none}
+.sliderRow{padding:8px 0;border-top:1px solid #ffffff14}
+.sliderRow:first-of-type{border-top:0;padding-top:2px}
+.sliderHead{display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;font-weight:600}
+.sliderVal{color:#ffdec7;font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;accent-color:#ffcae0}
+.extLink{display:block;text-align:center;text-decoration:none;background:#3a315a;border:1px solid #ffdec766;color:#ffe6cb;font-weight:700;padding:11px 12px;border-radius:12px;margin:8px 0 10px}
+.extLink:active{filter:brightness(.92)}
+.badge{display:inline-block;font-size:12px;padding:2px 8px;border-radius:999px;background:#ffffff1c;color:#ffdec7;margin-left:6px;vertical-align:middle}
+.hint{font-size:12.5px;color:#cfc4e3;margin:6px 0 2px}
+.sub{padding-left:10px;border-left:2px solid #ffffff26;margin-top:4px}
+.footerBar{position:sticky;bottom:0;background:linear-gradient(180deg,rgba(24,24,49,0),rgba(24,24,49,.96) 24%);padding:18px 0 6px;margin-top:6px}
+button.primary{width:100%;font:700 15px/1.3 system-ui,sans-serif;border:none;border-radius:13px;padding:13px;background:linear-gradient(130deg,#ffe7bf,#ffc3d9);color:#31223b;cursor:pointer}
+button.secondary{width:100%;font:600 14px/1.3 system-ui,sans-serif;border:1px solid #ffffff26;border-radius:12px;padding:10px;background:#ffffff14;color:#fff;margin-top:8px;cursor:pointer}
+button.ghost{width:100%;font:600 13.5px/1.3 system-ui,sans-serif;border:none;border-radius:12px;padding:9px;background:transparent;color:#d6cbe8;margin-top:4px;cursor:pointer}
+button:disabled{opacity:.6}
+button:active{filter:brightness(.92)}
+#note{color:#ffe2aa;font-size:13.5px;margin:8px 0 0}
+#note:empty{display:none}
+#changeCount{font-size:12.5px;color:#9df2dc;margin:0 0 6px;text-align:center}
+canvas{width:100%;display:block;border-radius:8px;image-rendering:pixelated}
+#result{position:fixed;inset:0;background:#17172f;overflow:auto;z-index:20}
+#result>div{width:min(100%,495px,66vh);padding:16px;margin:auto;text-align:center}
+#result p{color:#fff4d2}
+#finish{margin-top:36px;outline:0}
+#finish h2{color:#ffe0c3;font-size:21px;margin:0 0 10px}
+#finish p{font-size:15.5px;line-height:1.75}
 </style></head>
-<body><main><header>KOHAKU　/　LINK</header><h1>スマホから設定</h1>
+<body><main>
+<header>KOHAKU　/　LINK</header>
+<h1>スマホから設定</h1>
+<p id="wifi" class="lead" hidden>本体の現在の設定を読み込みました。変更した項目だけを暗号化してこはくに送ります（信頼できる自宅の Wi-Fi 専用）。</p>
+<p id="privacy" class="lead">入力・変更した項目を QR にします。キーを含む QR は周囲に見せないでください。</p>
+
 <form id="profile" autocomplete="off">
 <fieldset id="inputs">
-<small id="wifi" hidden>信頼できる自宅の Wi-Fi でのみ使ってください。</small>
-<select id="mode" aria-label="使い方"><option value="local">Echo 単体で使う</option><!-- MUSE_OPTION --><option value="lan">自宅の LAN</option><option value="wan">サーバーに接続</option></select>
-<div id="muse" hidden>
-<label>Muse SDK トークン<input id="museToken" type="password" placeholder="mgst_…" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="64"></label>
-<p>送信後、こはくで保存し、Muse アプリの「デバイス」から追加してください。</p>
+<div class="tabs" role="tablist">
+ <button type="button" class="tab active" data-tab="muse" id="tab-muse">Muse</button>
+ <button type="button" class="tab" data-tab="voice" id="tab-voice">声・会話</button>
+ <button type="button" class="tab" data-tab="screen" id="tab-screen">画面</button>
+ <button type="button" class="tab" data-tab="device" id="tab-device">端末</button>
 </div>
-<div id="local"><label>週間天気の地域<input id="city" maxlength="40" placeholder="市区町村名" spellcheck="false"></label>
-<details><summary>AI と自由会話</summary><label>OpenAI API キー<input type="password" id="aiKey" autocomplete="off" maxlength="300"></label>
-<p>設定すると、未対応の発話のテキストを OpenAI に送ります。API 利用料がかかります。</p></details>
-<details><summary>SwitchBot</summary>
-<label>トークン<input type="password" id="switchToken" autocomplete="off" maxlength="260"></label><label>シークレット<input type="password" id="switchSecret" autocomplete="off" maxlength="180"></label>
-<label>照明のデバイス ID<input id="lightId" maxlength="80" autocapitalize="none" spellcheck="false"></label><label>エアコンのデバイス ID<input id="acId" maxlength="80" autocapitalize="none" spellcheck="false"></label></details>
-<small>入力した項目だけ変更します。</small></div>
-<div id="remote" hidden><label><span id="hostLabel"></span><input id="host" maxlength="260" autocapitalize="none" spellcheck="false"></label>
-<label><span id="keyLabel"></span><input id="code" type="password" autocomplete="off" maxlength="45"></label></div>
-<small id="privacy">QR にはキーも含まれます。周囲に見せないでください。</small>
-<button id="send">設定用 QR を表示</button>
-<p id="note" role="alert"></p>
-<button type="button" id="fallback" hidden>代わりに設定用 QR を表示</button>
-<button type="button" id="reset">入力を消去</button>
+
+<!-- Tab: Muse -->
+<section class="pane active" id="pane-muse">
+ <div class="card">
+  <h2>Muse SDK トークン <span id="museBadge" class="badge" hidden></span></h2>
+  <a id="museTokenLink" class="extLink" href="https://gadgets.muse.ai/settings/sdk-tokens" target="_blank" rel="noopener noreferrer">Muse SDK トークンを取得（gadgets.muse.ai） ↗</a>
+  <div class="field">
+   <label for="museToken">SDK トークン（mgst_…）</label>
+   <input id="museToken" type="password" placeholder="mgst_…" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="64">
+  </div>
+  <p class="hint">取得前に Muse アプリの「設定 → デバイス → 開発者モード」でコミュニティ端末を許可してください。保存後、本体で「ペアリング開始」を押して追加します。</p>
+ </div>
+
+ <div class="card">
+  <h2>Muse 連携オプション</h2>
+  <div class="row"><label for="museVoice">音声認識</label>
+   <select id="museVoice"><option value="true">Muse 音声送信</option><option value="false">端末内文字化</option></select></div>
+  <div class="row"><label for="museCallMinutes">通話時間の上限</label>
+   <select id="museCallMinutes"><option value="5">5分</option><option value="15">15分</option><option value="30">30分</option><option value="60">60分</option></select></div>
+  <div class="row" id="chatRow" hidden><label for="chatName">会話先</label><select id="chatName"></select></div>
+  <div class="row"><label for="videoDefault">通常の通話をビデオにする</label><input type="checkbox" id="videoDefault"></div>
+  <div class="row"><label for="museDirectCall">呼びかけで即リアルタイム通話</label><input type="checkbox" id="museDirectCall"></div>
+  <div class="row"><label for="museRemote">待受中も Muse から端末を操作</label><input type="checkbox" id="museRemote"></div>
+  <div class="row"><label for="museNotify">Muse の通知を表示・読み上げ</label><input type="checkbox" id="museNotify"></div>
+  <p class="hint">家電操作（SwitchBot 等）・タイマー・予定・リストは Muse 側のスキルや display.card と連携します。</p>
+ </div>
+</section>
+
+<!-- Tab: Voice & Conversation -->
+<section class="pane" id="pane-voice">
+ <div class="card">
+  <h2>声・音量</h2>
+  <div class="row"><label for="voiceIndex">こはくの声</label>
+   <select id="voiceIndex"><option value="0">みお</option><option value="1">やまと</option><option value="2">みみ</option><option value="3">シトラ</option><option value="4">メイド K2</option></select></div>
+  <div class="sliderRow">
+   <div class="sliderHead"><label for="volume">音量</label><span class="sliderVal" id="volumeVal">50%</span></div>
+   <input type="range" id="volume" min="0" max="100" step="1" value="50">
+  </div>
+  <div class="row"><label for="gainDb">声の大きさ</label>
+   <select id="gainDb"><option value="-6">-6 dB</option><option value="-3">-3 dB</option><option value="0">標準 (0 dB)</option><option value="3">+3 dB</option><option value="6">+6 dB</option><option value="9">+9 dB</option></select></div>
+  <div class="row"><label for="speakReplies">返事を読み上げる</label><input type="checkbox" id="speakReplies"></div>
+  <div class="row"><label for="duck">話す間は音楽を下げる</label><input type="checkbox" id="duck"></div>
+  <div class="row"><label for="cuesEnabled">合図音</label><input type="checkbox" id="cuesEnabled"></div>
+ </div>
+
+ <div class="card">
+  <h2>呼びかけ・会話</h2>
+  <div class="row"><label for="wakeEnabled">呼びかけ</label><input type="checkbox" id="wakeEnabled"></div>
+  <div class="row"><label for="wakeReading">キャラクター名の読み</label><input type="text" maxlength="32" id="wakeReading" placeholder="自動"></div>
+  <div class="row"><label for="wakePreset">呼びかけ感度</label>
+   <select id="wakePreset"><option value="1">標準 (1.0)</option><option value="6">慎重 (6.0)</option><option value="-1">反応しやすい (-1.0)</option><option value="custom">詳細指定</option></select></div>
+  <div class="sliderRow" id="wakeCustomRow">
+   <div class="sliderHead"><label for="wakeThreshold">検知ライン（低いほど反応しやすい）</label><span class="sliderVal" id="wakeThresholdVal">1.00</span></div>
+   <input type="range" id="wakeThreshold" min="-3" max="9" step="0.25" value="1">
+  </div>
+  <div class="row"><label for="listenLimitSec">聞き取り待ち</label>
+   <select id="listenLimitSec"><option value="7">7秒</option><option value="9">9秒</option><option value="15">15秒</option><option value="30">30秒</option></select></div>
+  <div class="row"><label for="edgeEnabled">画面の縁を表示</label><input type="checkbox" id="edgeEnabled"></div>
+  <div class="row"><label for="followEnabled">返事の後も続けて会話</label><input type="checkbox" id="followEnabled"></div>
+  <div class="sub" id="followSub">
+   <div class="row"><label for="followMinutes">連続上限</label>
+    <select id="followMinutes"><option value="0">6発話</option><option value="30">30分</option><option value="60">60分</option></select></div>
+   <div class="row"><label for="followSilenceSec">無言終了</label>
+    <select id="followSilenceSec"><option value="7">7秒</option><option value="15">15秒</option><option value="30">30秒</option><option value="60">1分</option><option value="300">5分</option></select></div>
+  </div>
+ </div>
+</section>
+
+<!-- Tab: Screen & Live2D -->
+<section class="pane" id="pane-screen">
+ <div class="card">
+  <h2>明るさ・表示</h2>
+  <div class="sliderRow">
+   <div class="sliderHead"><label for="brightness">明るさ</label><span class="sliderVal" id="brightnessVal">50%</span></div>
+   <input type="range" id="brightness" min="0" max="100" step="1" value="50">
+  </div>
+  <div class="row"><label for="brightnessMode">調光</label><select id="brightnessMode"><option value="system">Android に従う</option><option value="auto">自動（照度）</option><option value="manual">固定</option></select></div>
+  <div class="row"><label for="quietEnabled">おやすみモード（夜間減光）</label><input type="checkbox" id="quietEnabled"></div>
+  <div class="row"><label for="skyMode">空の色</label>
+   <select id="skyMode"><option value="auto">時刻に合わせる</option><option value="day">青空</option><option value="sunset">夕暮れ</option><option value="night">星空</option></select></div>
+  <div class="row"><label for="orientation">画面の向き</label>
+   <select id="orientation"><option value="auto">端末に合わせる</option><option value="portrait">縦向き</option><option value="landscape">横向き</option></select></div>
+ </div>
+
+ <div class="card">
+  <h2>カメラ・Live2D・画面保護</h2>
+  <div class="row"><label for="cameraEnabled">カメラで動きを追う</label><input type="checkbox" id="cameraEnabled"></div>
+  <div class="row"><label for="burnInEnabled">焼き付き防止モーション</label><input type="checkbox" id="burnInEnabled"></div>
+  <div class="row"><label for="aiAvatarEnabled">Muse で Live2D を操作</label><input type="checkbox" id="aiAvatarEnabled"></div>
+ </div>
+</section>
+
+<!-- Tab: Device & Kiosk -->
+<section class="pane" id="pane-device">
+ <div class="card">
+  <h2>端末・キオスク運用</h2>
+  <div class="row"><label for="wakeBoot">電源オンで自動起動</label><input type="checkbox" id="wakeBoot"></div>
+  <div class="row"><label for="kioskMode">キオスク常駐モード</label><input type="checkbox" id="kioskMode"></div>
+  <div class="row"><label for="wakeBackground">ほかのアプリでも待受</label><input type="checkbox" id="wakeBackground"></div>
+  <p class="hint">会話・家電操作（SwitchBot 等）・タイマー・予定・リストはすべて Muse 連携経由で動作します。</p>
+ </div>
+</section>
+
+<div class="footerBar">
+ <p id="changeCount"></p>
+ <button id="send" class="primary">設定用 QR を表示</button>
+ <p id="note" role="alert"></p>
+ <button type="button" id="fallback" class="secondary" hidden>代わりに設定用 QR を表示</button>
+ <button type="button" id="reset" class="ghost">変更を元に戻す</button>
+</div>
 </fieldset>
 </form>
-<section id="finish" hidden role="status" tabindex="-1"><h2 id="status"></h2><p id="next"></p></section></main>
-<div id="result" hidden><div><p>こはくの開始画面で「QR コードを読み取る」</p><canvas id="image"></canvas>
-<button id="close">閉じて消去</button><p id="count"></p></div></div>
+<section id="finish" hidden role="status" tabindex="-1"><h2 id="status"></h2><p id="next"></p></section>
+</main>
+<div id="result" hidden><div><p>こはくの画面で QR を読み取ってください</p><canvas id="image"></canvas>
+<button id="close" class="primary" style="margin-top:10px">閉じて消去</button><p id="count"></p></div></div>
 <script>/* QR_LIB */</script>
 <script>/* PHONE_CRYPTO */</script>
 <script>
 ;(()=>{
 const el=id=>document.getElementById(id),val=id=>el(id).value.trim()
 const direct=location.protocol==='http:'
+const INITIAL=/* INITIAL_STATE */;
+const DEFAULTS={
+ museVoice:true,museCallMinutes:5,museDirectCall:true,videoDefault:false,museRemote:false,museNotify:false,
+ voiceIndex:0,volume:50,gainDb:0,speakReplies:true,duck:true,cuesEnabled:true,
+ wakeEnabled:true,wakeReading:"",wakeThreshold:1,listenLimitSec:9,edgeEnabled:true,followEnabled:false,followMinutes:0,followSilenceSec:15,
+ brightness:50,brightnessMode:'system',quietEnabled:true,skyMode:'auto',orientation:'auto',
+ cameraEnabled:true,burnInEnabled:true,aiAvatarEnabled:true,
+ wakeBoot:true,kioskMode:true,wakeBackground:false
+}
+const BASE=Object.assign({},DEFAULTS,INITIAL||{})
+const BOOL_KEYS=['museVoice','museDirectCall','videoDefault','museRemote','museNotify','speakReplies','duck','cuesEnabled',
+ 'wakeEnabled','edgeEnabled','followEnabled','quietEnabled','cameraEnabled','burnInEnabled',
+ 'aiAvatarEnabled','wakeBoot','kioskMode','wakeBackground']
+const INT_KEYS=['museCallMinutes','voiceIndex','volume','gainDb','listenLimitSec','followMinutes','followSilenceSec','brightness']
+const FLOAT_KEYS=['wakeThreshold']
+const STR_KEYS=['wakeReading','chatName','brightnessMode','skyMode','orientation']
+const ALL_KEYS=[...BOOL_KEYS,...INT_KEYS,...FLOAT_KEYS,...STR_KEYS]
+if(Array.isArray(BASE.chatNames)&&BASE.chatNames.length>1){
+ for(const name of BASE.chatNames){
+  const option=document.createElement('option')
+  option.textContent=name
+  option.value=name
+  el('chatName').appendChild(option)
+ }
+ el('chatRow').hidden=false
+}
+const dirty=new Set()
 let timer,end,key,expiry,pending
+
+function selectTab(name){
+ for(const b of document.querySelectorAll('.tab'))b.classList.toggle('active',b.dataset.tab===name)
+ for(const p of document.querySelectorAll('.pane'))p.classList.toggle('active',p.id==='pane-'+name)
+}
+for(const b of document.querySelectorAll('.tab'))b.onclick=()=>selectTab(b.dataset.tab)
+
+function syncWakePreset(v){
+ const n=Number(v)
+ if(Math.abs(n-1)<0.01)el('wakePreset').value='1'
+ else if(Math.abs(n-6)<0.01)el('wakePreset').value='6'
+ else if(Math.abs(n+1)<0.01)el('wakePreset').value='-1'
+ else el('wakePreset').value='custom'
+ el('wakeThresholdVal').textContent=n.toFixed(2)
+}
+
+function hydrate(){
+ dirty.clear()
+ for(const k of ALL_KEYS){
+  const node=el(k)
+  if(!node)continue
+  const v=BASE[k]
+  if(node.type==='checkbox')node.checked=!!v
+  else node.value=String(v)
+ }
+ el('museToken').value=''
+ el('volumeVal').textContent=el('volume').value+'%'
+ el('brightnessVal').textContent=el('brightness').value+'%'
+ syncWakePreset(el('wakeThreshold').value)
+ el('followSub').hidden=!el('followEnabled').checked
+ if(BASE.musePaired){el('museBadge').textContent='連携済み';el('museBadge').hidden=false}
+ else if(BASE.hasMuseToken){el('museBadge').textContent='トークン登録済み';el('museBadge').hidden=false}
+ updateCount()
+}
+
+function readField(k){
+ const node=el(k)
+ if(k==='museVoice')return node.value==='true'
+ if(BOOL_KEYS.includes(k))return !!node.checked
+ if(INT_KEYS.includes(k))return parseInt(node.value,10)
+ if(FLOAT_KEYS.includes(k))return Math.round(parseFloat(node.value)*4)/4
+ return node.value.trim()
+}
+
+function markDirty(k){
+ const cur=readField(k),base=BASE[k]
+ const same=typeof base==='number'?Math.abs(cur-base)<0.001:cur===base
+ if(same)dirty.delete(k);else dirty.add(k)
+ updateCount()
+}
+
+function collectPatch(){
+ const data={}
+ const museToken=val('museToken')
+ if(museToken){
+  if(!direct)throw Error('Muse SDK トークンは同じ Wi-Fi の直接送信でのみ登録できます。')
+  if(!/^mgst_[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/.test(museToken))throw Error('Muse SDK トークンの形式を確認してください。')
+  data.museToken=museToken
+ }
+ for(const k of dirty){
+  data[k]=readField(k)
+ }
+ return data
+}
+
+function updateCount(){
+ let n=dirty.size
+ if(val('museToken'))n++
+ el('changeCount').textContent=n>0?`変更された項目：${n} 件`:'変更したい項目を編集してください'
+}
+
+for(const k of ALL_KEYS){
+ const node=el(k)
+ if(!node)continue
+ const onChange=()=>{
+  if(k==='volume')el('volumeVal').textContent=node.value+'%'
+  if(k==='brightness'){
+   el('brightnessVal').textContent=node.value+'%'
+   el('brightnessMode').value='manual';markDirty('brightnessMode')
+  }
+  if(k==='brightnessMode'&&node.value!=='manual'){
+   el('brightness').value=String(BASE.brightness)
+   el('brightnessVal').textContent=BASE.brightness+'%'
+   dirty.delete('brightness')
+  }
+  if(k==='wakeThreshold')syncWakePreset(node.value)
+  if(k==='followEnabled')el('followSub').hidden=!node.checked
+  markDirty(k)
+ }
+ node.addEventListener('change',onChange)
+ if(node.type==='range'||node.type==='text')node.addEventListener('input',onChange)
+}
+el('wakePreset').addEventListener('change',()=>{
+ const p=el('wakePreset').value
+ if(p!=='custom'){
+  el('wakeThreshold').value=p
+  el('wakeThresholdVal').textContent=Number(p).toFixed(2)
+  markDirty('wakeThreshold')
+ }
+})
+el('museToken').addEventListener('input',updateCount)
+el('museToken').addEventListener('change',updateCount)
+
 function clean(){
  clearInterval(timer)
  el('image').width=1;el('result').hidden=true
- HTMLFormElement.prototype.reset.call(el('profile'));el('note').textContent='';mode()
+ hydrate()
+ el('note').textContent=''
  el('fallback').hidden=true;el('privacy').hidden=direct
 }
+
 function finish(sent){
  clearTimeout(expiry)
  if(key)key.fill(0)
@@ -71,76 +338,42 @@ function finish(sent){
  clean()
  el('profile').hidden=true
  el('status').textContent=sent?'こはくに送りました':'QR を読み直してください'
- el('next').textContent=sent?'本体の画面で内容を確認し、設定を確定してください。':'こはくでスマホ設定を開き直し、新しい QR を読み取ってください。'
+ el('next').textContent=sent?'本体の画面で変更内容を確認し、「保存する」を押してください。':'こはくでスマホ設定を開き直し、新しい QR を読み取ってください。'
  el('finish').hidden=false;el('finish').focus()
 }
+
 if(direct){
  el('wifi').hidden=false;el('privacy').hidden=true
  el('send').textContent='こはくに送る'
  try{
-  const fragment=location.hash.slice(1).replace(/\.muse$/,'')
-  if(location.hash.endsWith('.muse')){
-   el('mode').value='muse'
-   if(val('mode')!=='muse')throw Error()
-   mode()
-  }
+  const rawHash=location.hash.slice(1)
+  const museFocus=rawHash.endsWith('.muse')
+  const fragment=rawHash.replace(/\.muse$/,'')
   history.replaceState(null,'',location.pathname)
   if(!/^[\w-]{43}$/.test(fragment))throw Error()
   key=Uint8Array.from(atob(fragment.replace(/-/g,'+').replace(/_/g,'/')+'='),c=>c.charCodeAt(0))
-  // The Echo enforces the actual deadline, starting when it displays the QR.
+  selectTab(museFocus?'muse':'voice')
   expiry=setTimeout(()=>finish(false),300000)
  }catch{finish(false)}
+}else{
+ selectTab('voice')
 }
-function mode(){
- const local=val('mode')==='local',lan=val('mode')==='lan'
- const muse=val('mode')==='muse'
- el('muse').hidden=!muse;el('remote').hidden=local||muse;el('local').hidden=!local
- el('museToken').value=''
- el('fallback').hidden=true;el('privacy').hidden=direct
- el('hostLabel').textContent=lan?'ローカル IP':'HTTPS サーバー URL'
- el('keyLabel').textContent=lan?'接続コード':'接続トークン'
- el('host').value=el('code').value=''
-}
+hydrate()
+
 function encode(){
- if(val('mode')==='muse'){
-  const museToken=val('museToken')
-  if(!direct||!/^mgst_[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/.test(museToken))throw Error('SDK トークンを確認してください。')
-  return 'KSET1|'+btoa(JSON.stringify({museToken}))
- }
- if(val('mode')!=='local'){
-  const lan=val('mode')==='lan',ip=val('host'),token=lan?val('code').toUpperCase().replace(/[\s-]/g,''):val('code')
-  // Match the Echo's LinkClient before consuming the one-use session.
-  if(lan){
-   const parts=ip.split('.')
-   if(parts.length!==4||!parts.every(v=>/^(0|[1-9]\d{0,2})$/.test(v)&&+v<=255)||
-    !/^(10|192\.168|172\.(1[6-9]|2\d|3[01]))\./.test(ip))throw Error('自宅の LAN 内の IP を確認してください。')
-   if(!/^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{16}$/.test(token))throw Error('接続コードを確認してください。')
-  }else{
-   const match=/^https:\/\/((?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,62})(?::([1-9]\d{0,4}))?\/?$/.exec(ip)
-   if(!match||match[1].length>253||+match[2]>65535)throw Error('HTTPS サーバー URL を確認してください。')
-   if(!/^[\w-]{43}$/.test(token))throw Error('接続トークンを確認してください。')
-  }
-  return [lan?'KOH1':'KOH2',ip,token].join('|')
- }
- const data={}
- for(const key of ['city','aiKey','switchToken','switchSecret','lightId','acId'])if(val(key))data[key]=val(key)
- if(!Object.keys(data).length)throw Error('設定する項目を入力してください。')
- if(data.city){if(data.city.length<2)throw Error('市区町村名を確認してください。');data.weatherEnabled=true}
- if(data.aiKey){if(!/^[!-~]{12,}$/.test(data.aiKey))throw Error('API キーを確認してください。');data.aiEnabled=true}
- if(data.switchToken||data.switchSecret||data.lightId||data.acId){
-  if(![data.switchToken,data.switchSecret].every(v=>/^[!-~]{12,}$/.test(v||''))||(!data.acId&&!data.lightId))throw Error('トークン、シークレット、デバイス ID を確認してください。')
-  if(![data.lightId,data.acId].every(v=>/^[\w-]{0,80}$/.test(v||''))||data.lightId?.toUpperCase()===data.acId?.toUpperCase())throw Error('デバイス ID を確認してください。')
-  data.switchEnabled=true
- }
+ const data=collectPatch()
+ if(!Object.keys(data).length)throw Error('変更された項目がありません。設定を変更してから送信してください。')
  return 'KSET1|'+btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(data))))
 }
+
 function tick(){
  const left=Math.ceil((end-Date.now())/1000)
  if(left<=0)clean()
  else el('count').textContent='あと '+left+' 秒で消去します'
 }
+
 function showQR(){
- if(val('mode')==='muse')return
+ if(val('museToken'))return
  try{
   const payload=encode()
   if(payload.length>1100)throw Error('設定の項目を分けて読み込んでください。')
@@ -155,6 +388,7 @@ function showQR(){
   end=Date.now()+120000;tick();timer=setInterval(tick,500)
  }catch(ex){el('note').textContent=ex.message||'QR を作成できませんでした。'}
 }
+
 async function send(){
  if(pending||!key)return
  let plain
@@ -177,16 +411,16 @@ async function send(){
  }catch{
   if(!key)return
   el('note').textContent='こはくの画面を確認してください。届いていない場合は、同じ Wi-Fi で再送するか、新しい QR を読み直してください。'
-  if(val('mode')!=='muse'){el('fallback').hidden=false;el('privacy').hidden=false}
+  if(!val('museToken')){el('fallback').hidden=false;el('privacy').hidden=false}
  }finally{
   plain.fill(0)
   clearTimeout(timeout);pending=null
   el('inputs').disabled=false;el('send').textContent='こはくに送る'
  }
 }
+
 el('profile').onsubmit=e=>{e.preventDefault();return direct?send():showQR()}
 el('fallback').onclick=showQR
-el('mode').onchange=mode
 el('close').onclick=el('reset').onclick=clean
 addEventListener('pagehide',()=>{if(key)finish(false);else clean()})
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&!el('result').hidden)clean()})
