@@ -2,6 +2,7 @@
 // overlap. The standby detector can only transition to a fresh local capture.
 ;(()=>{
  const standalone=window.kohakuLocal
+ let muse=null
  const store=hubStore(prefs,!!standalone),body=document.body
  window.roomReminder=()=>{
   const a=store.state.alerts.find(x=>x.kind!=='timer'&&x.at>Date.now())
@@ -11,7 +12,7 @@
  let page='alerts',job=null,source=null,node=null,stream=null,openingWake=false,listen=null,sequence=0
  let alertItem=null,ringTimer=0,ignoreUntil=0,reader=null,lastTip='',tipUntil=0
  const enabled=()=>phase==='off'&&body.classList.contains('hubHome')
- const visible=()=>enabled()&&!document.hidden&&!document.querySelector('dialog[open]')
+ const visible=()=>enabled()&&!document.hidden&&!muse?.live()&&!document.querySelector('dialog[open]')
  const cloudOK=()=>!standalone&&$('hubCloud').checked&&useStored()
  const canListen=()=>!!standalone||cloudOK()
  const wakeOK=()=>$('hubWake').checked&&!hardwareMuted
@@ -30,7 +31,7 @@
  function note(t,ms=5000){lastTip=t;tipUntil=Date.now()+ms;paint()}
  function label(id,t){const e=$(id);if(e.textContent!==t)e.textContent=t}
  function paint(){
-  if(!enabled())return
+  if(!enabled()||muse?.live())return
   const now=Date.now()
   const a=store.state.alerts[0]
   const plan=data?.plan?.find(p=>p.stamp>=stamp())
@@ -83,7 +84,7 @@
   paint()
  }
  const tone=voiceTone
- function capture(follow=false,fromService=false){
+ function capture(follow=false,fromService=false,askMuse=false){
   if(!node||!visible()||!canListen()||job||hardwareMuted)return
   if(!follow)followCount()
   const timeout=Number($(follow?'followSilence':'listenLimit').value)*1000
@@ -91,17 +92,17 @@
   own.detector=new Endpoint(true,audio=>{
    if(listen!==own||!visible()||!canListen()||hardwareMuted)return
    if(sessionDeadline&&Date.now()>=sessionDeadline){endListen('会話時間の上限です');return}
-   listen=null;voiceCue('sent');run('',audio)
+   listen=null;voiceCue('sent');run('',audio,'',askMuse)
   })
   ignoreUntil=performance.now()+(fromService?100:follow?300:240)
   if(!follow){voiceCue('ready');livePose.play({gesture:'listen',expression:'smile'},.7)}
   paint()
  }
- async function attach(tap,follow=false){
+ async function attach(tap,follow=false,askMuse=false){
   if(!visible()||job||hardwareMuted||(tap?!canListen():!wakeOK()))return
   if(tap)unlock()
   if(openingWake)return
-  if(node&&stream===readyStream&&context.state==='running'){if(tap)capture(follow);return}
+  if(node&&stream===readyStream&&context.state==='running'){if(tap)capture(follow,false,askMuse);return}
   if(!tap&&!readyStream)return
   detach()
   const seq=sequence
@@ -146,7 +147,7 @@
     else if(wakeOK())wake.feed(e.data.samples)
    }
    source.connect(node);node.port.postMessage(1)
-   if(tap)capture(follow)
+   if(tap)capture(follow,false,askMuse)
   }catch{detach();note('マイクの許可と接続を確認してください。')}
   finally{openingWake=false;paint()}
  }
@@ -156,6 +157,38 @@
   let s=''
   for(let i=0;i<b.length;i+=8192)s+=String.fromCharCode(...b.subarray(i,i+8192))
   return btoa(s)
+ }
+ function pcmBase64Int16(samples){
+  const b=new Uint8Array(samples.buffer,samples.byteOffset,samples.byteLength)
+  let s=''
+  for(let i=0;i<b.length;i+=8192)s+=String.fromCharCode(...b.subarray(i,i+8192))
+  return btoa(s)
+ }
+ function prepareSpeechAudio(audio,maxSamples=16000*8){
+  const pad=Math.min(3200,Math.max(0,Math.floor((maxSamples-audio.length)/2)))
+  const len=Math.min(audio.length,maxSamples-pad*2)
+  let peak=0
+  for(let i=0;i<len;i++){const v=Math.abs(audio[i]);if(v>peak)peak=v}
+  const gain=peak>=.015&&peak<.5?Math.min(4.5,.75/peak):1
+  const out=new Int16Array(len+pad*2)
+  for(let i=0;i<len;i++)out[pad+i]=Math.round(Math.max(-1,Math.min(1,audio[i]*gain))*32767)
+  return out
+ }
+ function splitSpeech(text){
+  if(muse?.sentences)return muse.sentences(text)
+  const clean=String(text).replace(/[\x00-\x08\x0b-\x1f]/g,' ').trim()
+  const result=[]
+  let block=''
+  for(const ch of Array.from(clean)){
+   block+=ch
+   const n=Array.from(block).length
+   if(n>=62||n>=(result.length?18:10)&&/[。！？!?\n]/u.test(ch)||n>=42&&/[、,， ]/u.test(ch)){
+    if(block.trim())result.push(block.trim())
+    block=''
+   }
+  }
+  if(block.trim())result.push(block.trim())
+  return result
  }
  function step(work,state){
   if(work!==job)throw Error('中止')
@@ -171,15 +204,19 @@
    display();startAct(act.act,act,text);return
   }
   if(standalone){
-   display()
    step(work,'声を準備中')
+   let lastShown=''
    try{
-    await standalone.speak(text,work.controller.signal,()=>{
+    const parts=splitSpeech(text)
+    await standalone.speakParts(parts,work.controller.signal,(part,idx)=>{
      if(work!==job)return
+     lastShown=part
      step(work,'こはくが話しています')
-     display();startAct(act.act,act,text)
+     replyLine(part,0)
+     if(idx===0)startAct(act.act,act,text)
      window.voiceCall=true
     })
+    if(work===job&&lastShown)replyLine(lastShown,7000)
    }catch{
     if(work===job){display();work.warning='音声を再生できないため文字で表示しました'}
    }
@@ -219,7 +256,7 @@
    while(job===work&&r.sources.size)await new Promise(resolve=>setTimeout(resolve,45))
   }catch{if(work===job){resetReader(r);display();work.warning='音声を再生できないため文字で表示しました'}}
  }
- async function run(input,audio,picture=''){
+ async function run(input,audio,picture='',askMuse=false){
   if(!visible()||job||(!audio&&!input.trim()))return
   if(!audio)sessionDeadline=0
   unlock();detach();stop()
@@ -235,19 +272,20 @@
    return s.trim()
   }
   try{
-   if(audio){
+   const sendAudio=!!(audio&&muse?.audio())
+   if(audio&&!sendAudio){
     step(work,'音声を文字にしています')
     if(standalone){
      if(audio.length>16000*8)throw Error('8秒以内で話してね。')
-     const samples=Int16Array.from(audio,x=>Math.round(Math.max(-1,Math.min(1,x))*32767))
+     const samples=prepareSpeechAudio(audio,16000*8)
      line=(await standalone.recognize(samples,work.controller.signal)).trim()
     }else line=await post('transcribe',{pcm:pcmBase64(audio)})
     if(!line||/^(ご視聴ありがとうございました|字幕をご覧いただきありがとうございました)[。！]*$/.test(line))throw Error('聞き取れませんでした。')
    }
    step(work,'内容を確認中')
-   recordCaption('user',line)
+   recordCaption('user',sendAudio?'（音声で Muse に質問）':line)
    if(/^(またね|待機に戻って|会話終了|もういいよ|さようなら)[。！]*$/.test(line)){replyLine('またね！');recordCaption('assistant','またね！');return}
-   if(!standalone&&!picture&&/^(これを?見て|これなに|これ何)[！？?。]*$/.test(line)){
+   if((!standalone||muse?.photos())&&!picture&&/^(これを?見て|これなに|これ何)[！？?。]*$/.test(line)){
     work.openPhoto=true;return
    }
    const topic=!picture&&line.match(/^(.{2,160}?)(?:を|について)?(?:調べておいて|調べといて)[。！]*$/)
@@ -260,10 +298,24 @@
     work.openMenu=line;return
    }
    hideTopic()
+   const route=muse?.route(line,sendAudio,picture,askMuse)
+   if(route){
+    if(route.kind==='call'){work.openMuseCall=true;return}
+    if(route.kind==='next'){work.askMuse=true;return}
+    work.muse=true
+    step(work,'Muse に聞いています')
+    if($('aiMotion').checked&&$('motionStyle').value!=='manual')livePose.play({expression:'thinking',gesture:'up'},.48)
+    const reply=await muse.ask(route,sendAudio?pcmBase64Int16(prepareSpeechAudio(audio,16000*8)):picture,work.controller.signal)
+    if(work!==job)return
+    work.pose=muse.pose(reply)
+    await say(work,reply)
+    again=!!audio&&muse.primary()&&turnsLeft>0&&$('hubFollow').checked&&!work.warning&&(!sessionDeadline||Date.now()<sessionDeadline)
+    return
+   }
    let text=picture?null:await window.echoCommand?.(line,work.controller.signal)
    if(work!==job)return
    if(!picture&&text==null)text=store.local(line,{...roomWeather.summary(),plans:data?.plan||[],offline:!!standalone})
-   if(standalone&&text===null&&window.echoOnline?.enabled?.()){
+   if(standalone&&text===null&&window.echoOnline?.enabled?.()&&(!muse||muse.openAI())){
     step(work,'返事を考えています')
     text=(await window.echoAnswer?.(line,work.controller.signal))??null
     if(work!==job)return
@@ -305,10 +357,12 @@
     if(work.warning)note(work.warning,9500)
     if(work.openMenu){
      if(work.openMenu.startsWith('設定'))openBook('settings')
-     else if(work.openMenu.startsWith('手帳'))openDiary()
+     else if(work.openMenu.startsWith('手帳')&&!standalone)openDiary()
      else showTools(true)
     }
     if(work.openPhoto)photo('')
+    if(work.openMuseCall){muse.startCall();return}
+    if(work.askMuse){muse.askNext();return}
     if(work.openResearch){$('researchTopic').value=work.openResearch;openDiary('work')}
     if(again&&visible()&&readyStream&&canListen()&&!hardwareMuted){
      turnsLeft--
@@ -384,6 +438,13 @@
   }
  }
  function openBook(name){
+  if(name==='settings'&&window.openUnifiedSettings){
+   if(job?.first||standalone&&job)stopTurn()
+   detach()
+   window.openUnifiedSettings('voice')
+   return
+  }
+  if(standalone&&name!=='alerts'&&name!=='settings')name='alerts'
   if(job?.first||standalone&&job)stopTurn()
   $('openDays').hidden=name!=='facts'
   hideCheck();page=name;detach()
@@ -394,7 +455,7 @@
   label('bookStatus','')
   for(const b of $('bookTabs').children)b.setAttribute('aria-pressed',String(b.dataset.page===name))
   $('hubBook').classList.toggle('voiceSetup',opt)
-  label('bookTitle',opt?'声で呼ぶ設定':'こはくのノート')
+  label('bookTitle',opt?'声で呼ぶ設定':standalone?'タイマー・予定':'こはくのノート')
   if(opt){updateSettings();return}
   clearSetup()
   $('bookItem').value=''
@@ -502,6 +563,7 @@
   if(document.hidden||alertItem)return
   const first=store.state.alerts[0]
   if(!first||first.at>Date.now())return
+  muse?.hangup()
   if(enabled())stopTurn()
   alertItem=first
   label('alarmText',store.when(first.at)+'　'+first.label)

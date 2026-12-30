@@ -1,0 +1,43 @@
+<dialog id="musePanel" aria-labelledby="museTitle">
+ <div class="mHead"><h2 id="museTitle">Muse</h2><span id="museStatus" role="status"></span><button id="museClose" aria-label="閉じる">×</button></div>
+ <div class="mBody">
+  <section id="museSetup">
+   <div id="museInitial">
+    <button id="musePhone">スマホでトークンを登録</button>
+    <details><summary>本体で入力</summary>
+     <input id="museToken" aria-label="Muse SDK トークン" placeholder="mgst_…" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="64">
+    </details>
+   </div>
+   <div id="museWaiting" hidden>
+    <strong id="museName"></strong>
+    <p>Muse アプリで「設定」→「デバイス」→「＋」を開き、この端末を選んでください。</p>
+   </div>
+   <p id="museHelp">Muse の「設定」→「デバイス」→「開発者モード」でコミュニティ端末を許可してください。</p>
+   <button id="musePair" class="mPrimary">ペアリング開始</button>
+  </section>
+  <section id="museAccount" hidden>
+   <div class="mActions">
+    <button id="museNext" class="mPrimary">Muse に聞く</button>
+    <button id="museTalk">通話する</button>
+    <button id="musePhoto">写真で質問</button>
+   </div>
+   <div class="mRow"><span id="museThread"></span><button id="museNew">新しい会話</button></div>
+   <label class="mRow">普段の依頼<select id="museProvider"><option value="muse">Muse</option><option value="openai">端末 ＋ OpenAI</option><option value="local">端末のみ</option></select></label>
+   <label class="mRow">音声認識<select id="museVoice"><option value="yes">Muse に音声を送信（高精度）</option><option value="no">こはくで文字にして送信</option></select></label>
+   <label class="mRow">通話時間の上限<select id="museLimit"><option value="5">5 分</option><option value="15">15 分</option><option value="30">30 分</option><option value="60">60 分</option></select></label>
+   <label class="mRow">会話中に予定の照会を許可<input type="checkbox" id="museAgenda"></label>
+   <label class="mRow">待受中も Muse から端末を操作<input type="checkbox" id="museRemote"></label>
+   <label class="mRow">Muse の通知を表示・読み上げ<input type="checkbox" id="museNotify"></label>
+   <p>通話中は音声を Muse に送ります。返事はこはくの声で読み上げます。</p>
+   <div class="mActions"><button id="museReconnect">再接続</button><button id="museRemove">連携を解除</button></div>
+  </section>
+  <button id="museForget" hidden>登録情報を消去</button>
+  <label class="mRow" id="museOfflineChoice" hidden>普段の依頼<select id="museOffline"><option value="local">端末のみ</option><option value="openai">端末 ＋ OpenAI</option></select></label>
+  <p id="museError" role="alert"></p>
+ </div>
+</dialog>
+<section id="museLive" hidden>
+ <div><strong>Muse</strong><span id="musePhase" role="status"></span></div>
+ <div class="mActions"><button id="museBarge">割り込む</button><button id="museEnd">通話を終了</button></div>
+</section>
+<aside id="museCard" hidden><header>Muse<button id="museDismiss" aria-label="閉じる">×</button></header><p id="museNote"></p></aside>

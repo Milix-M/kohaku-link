@@ -8,6 +8,11 @@ body:not(.synthOnly) #pcBadge{display:none}
 #readLine:disabled{opacity:.55}
 #callHome,#dock,#subtitle,#voiceBar{backdrop-filter:none!important;background-color:#1f1c40ec}
 #dock{opacity:1!important;pointer-events:auto!important;transform:translateX(-50%)!important}
+@media(max-width:850px){
+ #dock:has(#phoneSetup){max-width:98vw;gap:0}
+ #dock:has(#phoneSetup) button{padding-inline:9px;font-size:13px}
+ #dock:has(#phoneSetup) svg{display:none}
+}
 #cat{filter:none!important}
 #hands{max-height:94dvh;overflow-y:auto}
 #homeNote{font-size:12px}
@@ -53,7 +58,7 @@ body:not(.ready) #subtitle{bottom:max(75px,10%);padding:.55em .9em;max-height:22
 #callHome{max-height:100%;padding:10px 12px}
 #callTitle h2{font-size:15px}
 #voiceChoice{margin-top:5px}
-#subtitle{bottom:17%;left:26%;max-width:46vw;font-size:16px;max-height:30vh}
+#subtitle{bottom:17%;left:26%;max-width:46vw;font-size:16px;max-height:42vh}
 }
 /* Fit both orientations without a WebView reload. Keep controls outside the subtitle. */
 #devicePanel{max-height:94dvh;overflow-y:auto}
@@ -85,6 +90,10 @@ body.room:not(.voiceReady)::after{content:"こはく";position:fixed;inset:0;dis
 }
 #callHome{overscroll-behavior:contain}
 #subtitle{overflow-y:auto;overflow-wrap:anywhere}
+body.room.ready.hubHome:not(.toolsOpen) #subtitle{max-width:52vw;max-height:46dvh;font-size:clamp(16px,3.6vh,22px);line-height:1.45;padding:.55em .95em}
+@media(orientation:landscape) and (max-height:540px){
+ body.ready.hubHome #subtitle{max-width:52vw;max-height:46dvh}
+}
 #readLine{min-width:72px}
 #speedLine{flex-wrap:wrap}
 @media(orientation:portrait){
@@ -108,7 +117,7 @@ body:not(.ready) #calendarDay{justify-content:center}
 body:not(.ready) #dial{display:block;left:3.5%;top:22%;text-align:left;width:43%;translate:none}
 body:not(.ready) #roomClock{font-size:14vh}
 body:not(.ready) #calendarDay{font-size:3.5vh}
-body:not(.ready) #subtitle{top:auto;left:25.5%;bottom:58px;max-height:31dvh;max-width:46%;font-size:clamp(14px,3.8vh,19px);padding:8px 12px}
+body:not(.ready) #subtitle{top:auto;left:25.5%;bottom:58px;max-height:42dvh;max-width:46%;font-size:clamp(14px,3.8vh,19px);padding:8px 12px}
 #confirmCall{font-size:11px;margin-top:5px}#quickStart{min-height:36px;margin-top:6px}
 }
 @media(orientation:landscape) and (max-width:720px){

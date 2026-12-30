@@ -157,10 +157,10 @@ function createLocalAssistant(){
    }catch(error){end(error)}
   })
  }
- async function speak(text,signal,onStart){
+ async function speakParts(parts,signal,onChunkStart){
   if(signal?.aborted||document.hidden)throw aborted()
-  const message=Array.from(String(text).trim()).slice(0,160).join('')
-  if(!message)return
+  const list=parts.map(t=>Array.from(String(t||'').trim()).slice(0,160).join('')).filter(Boolean)
+  if(!list.length)return
   active?.abort()
   const ctrl=active=new AbortController(),cancel=()=>ctrl.abort()
   signal?.addEventListener('abort',cancel,{once:true})
@@ -169,13 +169,22 @@ function createLocalAssistant(){
    if(!context)throw Error('音声出力を利用できません。')
    if(context.state!=='running')await context.resume()
    if(ctrl.signal.aborted)throw aborted()
-   const result=await synthesize(message,ctrl.signal)
-   await play(result,ctrl.signal,()=>onStart?.(result.ms))
-   console.info('Kohaku local: played '+result.audio.length+' samples')
+   // Prefetch the next sentence while the current one plays so captions and audio stay seamless.
+   let next=synthesize(list[0],ctrl.signal)
+   for(let i=0;i<list.length;i++){
+    const result=await next
+    if(ctrl.signal.aborted)throw aborted()
+    if(i+1<list.length)next=synthesize(list[i+1],ctrl.signal)
+    await play(result,ctrl.signal,()=>onChunkStart?.(list[i],i,result.ms))
+    console.info('Kohaku local: played '+result.audio.length+' samples')
+   }
   }finally{
    signal?.removeEventListener('abort',cancel)
    if(active===ctrl)active=null
   }
+ }
+ async function speak(text,signal,onStart){
+  return speakParts([text],signal,(_part,_idx,ms)=>onStart?.(ms))
  }
  function stopPreview(){
   if(!preview)return
@@ -253,5 +262,5 @@ function createLocalAssistant(){
   document.addEventListener('visibilitychange',()=>document.hidden?pause():warm())
   warm()
  }
- return {setup,speak,recognize,selfTest,stopPreview,nativeResult,get recognizing(){return nativeJobs.size>0}}
+ return {setup,speak,speakParts,recognize,selfTest,stopPreview,nativeResult,get recognizing(){return nativeJobs.size>0}}
 }

@@ -16,6 +16,15 @@ public final class EchoApiTest {
  }
  static void settings()throws Exception{
   JSONObject c=config();
+  String preview=EchoApi.phoneSummary(c);
+  check(preview.contains("東京")&&preview.contains("OpenAI")&&preview.contains("照明・エアコン"));
+  check(!preview.contains("dummy-")&&!preview.contains("LIGHT"));
+  JSONObject weather=new JSONObject().put("weatherEnabled",true).put("city","東京");
+  check(EchoApi.phoneSummary(weather).equals("週間天気　東京"));
+  for(String key:new String[]{"clearAi","clearSwitch","aiEnabled","aiKey","lightId","switchSecret","other"}){
+   JSONObject bad=new JSONObject(weather.toString()).put(key,key.startsWith("clear")?true:key.equals("aiEnabled")?false:"dummy-hidden");
+   try{EchoApi.phoneSummary(bad);throw new AssertionError(key);}catch(IllegalArgumentException expected){}
+  }
   check(!EchoApi.safeView(c).toString().contains("dummy-"));
   check(EchoApi.merge(c,new JSONObject().put("aiKey","")).getString("aiKey").equals(c.getString("aiKey")));
   for(JSONObject bad:new JSONObject[]{

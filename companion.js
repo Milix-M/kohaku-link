@@ -3,7 +3,7 @@
  let activeTopic=null,lastActivity=0,lastTouch=0,idleAt=Date.now()+39000,lastWave=0
  let researchTask=null,reports=[],pendingReport=false,section='days'
  if(!standalone)try{reports=JSON.parse(prefs.kohakuReports||'[]')}catch{}
- const auto=()=>$('autoDiary').checked
+ const auto=()=>!standalone&&$('autoDiary').checked
  const friendly=()=>visible()&&!job&&!listen&&!speaking&&!preparing&&!demo&&!window.voiceBusy&&!$('hubText').value&&!$('hubText').matches(':focus')
  const notice=t=>label('diaryStatus',t)
  const el=(tag,t)=>{const n=document.createElement(tag);n.textContent=t;return n}
@@ -70,6 +70,7 @@
   }
  }
  function dailyTick(){
+  if(standalone)return
   const now=Date.now()
   paintDiary()
   if(activeTopic&&now-activeTopic.asked>45000&&!job)hideTopic()
@@ -244,12 +245,14 @@
   const scale=Math.min(1,640/Math.max(v.videoWidth,v.videoHeight))
   canvas.width=Math.round(v.videoWidth*scale);canvas.height=Math.round(v.videoHeight*scale)
   canvas.getContext('2d').drawImage(v,0,0,canvas.width,canvas.height)
-  label('photoWarning',cloudOK()?'':'常駐設定から AI 会話を有効にしてください。')
-  $('sendPhoto').disabled=!cloudOK()
+  const canSend=standalone?muse?.photos():cloudOK()
+  label('photoWarning',canSend?'':'AI の接続を確認してください。')
+  $('sendPhoto').disabled=!canSend
  }
  function photo(text){
-  if(standalone||job||!visible())return
+  if((standalone&&!muse?.photos())||job||!visible())return
   detach();$('photoText').value=text
+  if(standalone)$('photoAsk').querySelector('p').textContent='この写真と質問を Muse に送ります。'
   $('photoAsk').showModal();snap()
  }
  $('cameraAsk').onclick=()=>photo($('hubText').value)
@@ -260,7 +263,7 @@
   const picture=$('stillPhoto').toDataURL('image/jpeg',.82).split(',')[1]
   const line=$('photoText').value.trim()||'これは何かな？'
   $('photoAsk').close()
-  if(picture&&cloudOK()){$('hubText').value='';run(line,null,picture)}
+  if(picture&&(standalone?muse?.photos():cloudOK())){$('hubText').value='';run(line,null,picture)}
  }
  diary.addEventListener('close',activity)
  modes();paintDiary()

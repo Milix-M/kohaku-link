@@ -1,0 +1,47 @@
+/* Unified settings modal & simplified standalone Echo layout */
+#unifiedSettings{box-sizing:border-box;width:min(760px,96vw);height:min(440px,92dvh);max-width:none;max-height:94dvh;padding:0;overflow:hidden;border:1px solid #ffffff30;border-radius:22px;background:#22203e;color:#fff6fb;box-shadow:0 16px 56px #0907229e;font:500 14px/1.4 var(--ui);text-align:left}
+#unifiedSettings[open]{display:flex;flex-direction:column}
+#unifiedSettings::backdrop{background:#0b0b22bf}
+#unifiedSettings [hidden]{display:none!important}
+#unifiedSettings .usHead{display:flex;align-items:center;gap:10px;padding:10px 14px 10px 18px;border-bottom:1px solid #ffffff20;background:#22203e;flex:none}
+#unifiedSettings h2{margin:0;font-size:19px;font-weight:700;flex:none}
+#unifiedSettings .usTabs{display:flex;gap:6px;flex:1;min-width:0;overflow-x:auto}
+#unifiedSettings .usTabs button{flex:1;min-height:36px;padding:6px 10px;border-radius:12px;background:#ffffff12;color:#e7dcf5;font-size:13px;font-weight:600;white-space:nowrap}
+#unifiedSettings .usTabs button[aria-pressed=true]{background:linear-gradient(120deg,#ffe5c2,#ffbfd4);color:#2f223d}
+#unifiedSettings #usClose{flex:none;width:38px;height:38px;border-radius:50%;font-size:24px;line-height:1;color:#f4e9ff;background:transparent}
+#unifiedSettings .usBody{padding:12px 16px 16px;overflow-y:auto;overscroll-behavior:contain;flex:1;min-height:0}
+#unifiedSettings .usGrid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+#unifiedSettings .usCol,#unifiedSettings .usStack{display:flex;flex-direction:column;gap:5px;min-width:0}
+#unifiedSettings .usRow{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:38px;padding:4px 10px;border-radius:11px;background:#ffffff0b}
+#unifiedSettings .usLabel{font-size:14px;color:#fff6fb;white-space:nowrap}
+#unifiedSettings .usCtrl{display:flex;align-items:center;gap:6px;min-width:0;justify-content:flex-end}
+#unifiedSettings .usSub{display:flex;flex-direction:column;gap:5px;padding-left:10px;border-left:2px solid #ffffff24}
+#unifiedSettings input[type=checkbox]{width:22px;height:22px;margin:0;accent-color:#ffccd4;flex:none}
+#unifiedSettings select{min-height:34px;padding:5px 9px;border-radius:10px;background:#3a3559;color:#fff;font-size:13px;border:1px solid #ffffff24;max-width:165px}
+#unifiedSettings .usRow button,#unifiedSettings .usAction,#unifiedSettings #allOff{min-height:34px;padding:5px 12px;border-radius:10px;background:#48416b;color:#fff;font-size:13px;font-weight:600;white-space:nowrap}
+#unifiedSettings .usRow button[aria-pressed=true]{background:#7a62a8;color:#fff}
+#unifiedSettings .usAction{width:100%;min-height:46px;padding:10px 14px;display:flex;align-items:center;justify-content:space-between;border-radius:14px;font-size:15px}
+#unifiedSettings .usPrimary{background:linear-gradient(120deg,#ffe5c2,#ffbfd4);color:#2f223d}
+#unifiedSettings .usBadge{font-size:12px;opacity:.85}
+#unifiedSettings #allOff{width:100%;min-height:42px;background:#59334a;color:#ffdbe6;margin-top:4px}
+#unifiedSettings .epRange{display:grid;grid-template-columns:auto 1fr;gap:2px 8px;min-height:56px;padding:6px 11px;border-radius:12px;background:#ffffff0b;align-items:center}
+#unifiedSettings .epRange output{justify-self:end;font-size:13px;color:#ffdec7}
+#unifiedSettings .epRange input[type=range]{grid-column:1/-1;width:100%;height:24px;margin:0;accent-color:#ffc9d2}
+#unifiedSettings #epLux{margin-left:auto;margin-right:6px;font-size:12px;color:#ffdec7}
+#unifiedSettings #epHealth,#unifiedSettings #echoFeedback,#unifiedSettings #deviceInfo,#unifiedSettings #checkReport{font-size:12px;line-height:1.5;color:#d9d0ee;white-space:pre-line;padding:4px 8px;margin:0}
+#unifiedSettings #echoFeedback,#unifiedSettings #deviceInfo{color:#ffd7c2}
+#unifiedSettings #echoFeedback:empty,#unifiedSettings #deviceInfo:empty,#unifiedSettings #checkReport:empty{display:none}
+#unifiedSettings details{border-radius:12px;background:#ffffff09;padding:8px 11px;font-size:13px}
+#unifiedSettings details summary{cursor:pointer;font-weight:600}
+#unifiedSettings details pre{white-space:pre-wrap;overflow-wrap:anywhere;font:11px/1.45 var(--ui);max-height:130px;overflow:auto;margin:8px 0 0;color:#d8d0ea}
+@media(max-width:640px){
+ #unifiedSettings .usGrid{grid-template-columns:1fr;gap:8px}
+}
+
+/* Simplify standalone Echo UI: remove mode switch, memory, lists, clock shortcut, mood/sleepy UI */
+body.standalone :is(#unlink,#moodButton,#hubSettings,#shortcuts [data-page="shopping"],#shortcuts [data-page="facts"],#shortcuts #research,#shortcuts #hubTalk,#bookTabs,#openDays){display:none!important}
+body.standalone #resident #shortcuts{grid-template-columns:repeat(3,minmax(0,1fr))}
+body.standalone #resident #shortcuts button{font-size:13px;padding:10px 4px}
+body.standalone #resident .scMuse svg{color:#bde8e5}
+body.standalone #resident #scMusePhoto svg{color:#fccee1}
+body.standalone #resident #reviewHub{margin-left:auto}

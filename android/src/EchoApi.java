@@ -59,6 +59,32 @@ final class EchoApi {
   if(!c.optString("lightId").isEmpty()&&c.optString("lightId").equalsIgnoreCase(c.optString("acId")))throw new IllegalArgumentException("照明とエアコンには別のデバイスを選んでください。");
   return c;
  }
+ // Only show / accept complete groups. A hidden key, disabled flag or unrelated setting
+ // must never piggyback on a proposal described as a weather update.
+ static String phoneSummary(JSONObject input)throws JSONException{
+  List<String> lines=new ArrayList<>();
+  Set<String> fields=new HashSet<>();
+  JSONObject checked=merge(new JSONObject(),input);
+  if(checked.optBoolean("weatherEnabled")){
+   Collections.addAll(fields,"weatherEnabled","city");
+   lines.add("週間天気　"+checked.getString("city"));
+  }
+  if(checked.optBoolean("aiEnabled")){
+   Collections.addAll(fields,"aiEnabled","aiKey");
+   lines.add("AI 会話　未対応の発話を文字で OpenAI に送ります。利用料がかかります。");
+  }
+  if(checked.optBoolean("switchEnabled")){
+   Collections.addAll(fields,"switchEnabled","switchToken","switchSecret");
+   List<String> devices=new ArrayList<>();
+   if(!checked.optString("lightId").isEmpty()){devices.add("照明");fields.add("lightId");}
+   if(!checked.optString("acId").isEmpty()){devices.add("エアコン");fields.add("acId");}
+   if(devices.isEmpty())throw new IllegalArgumentException();
+   lines.add("SwitchBot　"+String.join("・",devices));
+  }
+  if(lines.isEmpty()||input.length()!=fields.size())throw new IllegalArgumentException();
+  for(String field:fields)if(!input.has(field))throw new IllegalArgumentException();
+  return String.join("\n",lines);
+ }
  private static boolean registered(JSONObject c){return !c.optString("switchToken").isEmpty()&&!c.optString("switchSecret").isEmpty();}
  static JSONObject safeView(JSONObject c)throws JSONException{
   JSONObject result=new JSONObject();
