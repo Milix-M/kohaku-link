@@ -118,8 +118,10 @@ adb shell am broadcast -n jp.kohaku.roomlink/.AdminReceiver -a jp.kohaku.roomlin
 ## 開発・テスト
 
 ビルドは `android` ディレクトリで `bash build-apk.sh` を実行します（`android/muse/build.py` が Kotlin/Muse 層と `NativeApp` をコンパイル・dex 化します）。
-単体テスト:
-- `android/tests/VoiceLifecycleTest.java`（読み上げの順序と割り込み・マイクの排他制御・会話IDの確認）
-- `android/tests/MuseSkillsTest.java`（12コマンド定義と SDK 音声コマンドの権限、会話先の保存と復元・`kohaku.avatar` バリデーション・`display.card` 権限検証）
-- `android/tests/PhoneSetupServerTest.java`
-- `node --test android/phone.test.mjs`
+
+リポジトリのルートで `bash scripts/verify.sh` を実行すると、スマホ設定、PC 操作、ウェイクワードなどを実機なしで検査できます。
+
+- `bash scripts/verify-android.sh` で署名前の Android ビルド、Muse の15コマンドと権限、通話時のマイク排他、読み上げ順序、ローカル操作の判定を確認します。
+- `bash scripts/verify-native.sh` で ARMv7 向けにビルドし、5話者の音声合成と再認識を QEMU 上で確認します。生成速度は Echo 実機で測定します。
+
+必要なツールと個別の実行方法は[検証チェックリスト](../docs/ai-harness/CHECKLIST.md)にあります。

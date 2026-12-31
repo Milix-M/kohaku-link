@@ -44,6 +44,18 @@ def obtain(entry):
 def run(*args):
     subprocess.run([str(x) for x in args],check=True)
 
+def test_app(libs):
+    # The host JVM needs a working org.json ahead of the SDK's stub classes.
+    # Only use locked runtime dependencies and the app we just compiled.
+    _,json_jar=obtain((here.parent/'tests'/'json.lock').read_text())
+    cp=os.pathsep.join(map(str,[json_jar,Path('classes'),cache/'kohaku-muse.jar',*libs,android]))
+    suites=['MuseSkillsTest','VoiceLifecycleTest','KohakuPolicyTest']
+    with tempfile.TemporaryDirectory() as out:
+        run('javac','-encoding','UTF-8','-cp',cp,'-d',out,
+            *(here.parent/'tests'/(name+'.java') for name in suites))
+        for name in suites:
+            run('java','-ea','-cp',out+os.pathsep+cp,'jp.kohaku.roomlink.'+name)
+
 def compile_code(libs,tools):
     cp=os.pathsep.join(map(str,[android,Path('classes'),*libs]))
     compiler=tools+[x for x in libs if x.name.startswith(('kotlin-stdlib','annotations-'))]
@@ -96,4 +108,5 @@ if __name__=='__main__':
         run(*d8,'--min-api','28','--lib',android,*[v for lib in libs for v in ('--classpath',lib)],
             '--output','dex',*Path('classes/jp/kohaku/roomlink').glob('*.class'),app)
     elif sys.argv[1]=='pack':pack(libs)
+    elif sys.argv[1]=='test':test_app(libs)
     else:raise ValueError('Unexpected build phase')

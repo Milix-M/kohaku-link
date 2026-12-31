@@ -20,9 +20,9 @@ KOH_TEST_AVX2=1 ./kohaku-server --offline --check --threads 4 --model /path/to/v
 - 通話・発話分割・音声の再生・字幕は talk.js、設定画面は talk.html と talk.css、音声入力は mic.js と wake.js。字幕の初期値は ready。発話を中断したら字幕と再生待ちの列も破棄する。
 - build.py と addon.py が画面を組み立て、host.py が Windows 専用の共有画面を追加する直前に android/base.html を生成する。生成した HTML や talk.gz は直接編集しない。
 - Android 専用の描画負荷低減と UI の差分は android/mobile.py、mobile.js、mobile.css と android/src。縦横の切替時は WebView と通話を維持する。署名用の release.jks と .sign は配布物に入れず、更新時も同じものを使う。
-- スマホ設定は android/phone.py がアプリ配信用とオフライン用の HTML を生成する。設定は本体の確認前に適用しない。テストは android/phone.test.mjs および android/tests/PhoneSetupServerTest.java と EchoApiTest.java にある。
-- Muse は Android の追加ビルド。環境変数 KOHAKU_MUSE=1 で有効にする。android/muse/MuseLink.kt がペアリングとチャット、MuseCall.kt が通話、KohakuSkills.kt がコマンドの登録と権限判定を担当する。android/muse/policy.js は端末の値を検証し、room.js はこはくの読み上げと画面を接続する。送信結果が不確かな依頼の再送や別の AI への転送は行わない。
-- Muse 対応版のビルド後は node --test android/muse.test.mjs android/phone.test.mjs を実行する。android/tests/MuseSkillsTest.java は JDK 17 と org.json、android/muse/.build 内の kohaku-muse.jar と依存 jar で実行できる。接続試験は本人の端末で行い、SDK トークン、QR の内容、音声や写真をログやソースに残さない。
+- スマホ設定は android/phone.py がアプリ配信用とオフライン用の HTML を生成する。設定は本体の確認前に適用しない。テストは android/phone.test.mjs および android/tests/PhoneSetupServerTest.java にある。
+- Android Native v2 は標準のビルドに Muse を含む。android/muse/MuseLink.kt がペアリングとチャット、MuseCall.kt が通話、KohakuSkills.kt がコマンドの登録と権限判定を担当する。送信結果が不確かな依頼の再送や別の AI への転送は行わない。
+- Muse の検証には `bash scripts/verify.sh` と `bash scripts/verify-android.sh` を使う。後者が現在のソースからアプリと SDK 連携テストをビルドする。必要なツールは[検証チェックリスト](docs/ai-harness/CHECKLIST.md)にある。接続試験は本人の端末で行い、SDK トークン、QR の内容、音声や写真をログやソースに残さない。
 - android/qr/phone-gcm.js はブラウザー向けの配布用ファイル。再生成する場合は作業用ディレクトリに `npm install --ignore-scripts @noble/ciphers@2.5.0 esbuild@0.28.2` を実行し、`import {gcm} from "@noble/ciphers/aes.js"; window.kohakuEncrypt = (key,iv,plain) => gcm(key,iv).encrypt(plain)` を encrypt.js に保存。`node_modules/.bin/esbuild encrypt.js --bundle --format=iife --target=es2020 --minify --outfile=phone-gcm.js` で生成し、同パッケージの LICENSE と一緒に android/qr/ に配置する。通常の APK ビルドに npm は不要。
 - 合成処理の管理は iro.go、LAN 共有は link.go、通話接続は connect.go。Windows は service.go と vault.go を使用する。Linux は headless.go を使い、デスクトップの画面やキー保管機能を含めない。
 - CPU エンジンは port/src と port/tools の実装を使う。Linux は linux/native.sh で POSIX 用 linux/gguf.cpp とビルドし、linux/bundle.py で voices/ の音声とライセンスを同梱する。Windows は port/build-worker.sh で差分ビルドした後、engine.py が engine.zip を更新する。両方のビルドを release.sh から実行する。

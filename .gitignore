@@ -2,6 +2,7 @@
 .env
 .env.*
 .sign
+echo_lan_test.go
 *.jks
 *.keystore
 *.p12
@@ -45,6 +46,7 @@ __pycache__/
 /android/assets/phone.html
 /android/assets/phone-setup.js
 /android/assets/wake-model.json
+/android/assets/wake-muse.json
 /android/assets/live2d/
 /android/assets/chibi/
 /android/chibi/.cache/
