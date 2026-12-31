@@ -13,6 +13,8 @@ import android.graphics.*
 import android.net.Uri
 import android.os.*
 import android.provider.Settings
+import android.text.Editable
+import android.text.TextWatcher
 import android.util.Base64
 import android.util.TypedValue
 import android.view.*
@@ -92,7 +94,12 @@ internal class NativeApp(private val a: Main) : NativeHost {
 
     // Active state
     private var museState: MuseLink.State? = null
-    private var activeDialog: Dialog? = null
+    private var activeDialog: PanelDialog? = null
+        set(value) {
+            field = value
+            // A menu revealed after phone setup gets a full interval of its own.
+            resetPanelIdle()
+        }
     private var museDialog: Dialog? = null
     private var museDialogMode: String = ""
     private var museDialogStatus: TextView? = null
@@ -100,6 +107,8 @@ internal class NativeApp(private val a: Main) : NativeHost {
     private var museDialogTalkBtn: View? = null
     private var museDialogPhotoBtn: View? = null
     private var menuOpen = false
+    private var lastPanelInput = 0L
+    private var panelTouchDown = false
     private var busy = false
     private var listening = false
     private var inCall = false
@@ -233,6 +242,7 @@ internal class NativeApp(private val a: Main) : NativeHost {
     }
 
     override fun onResume() {
+        resetPanelIdle()
         live2d.onResume()
         live2d.burnInProtection = burnInEnabled
         syncMuteState()
@@ -475,7 +485,7 @@ internal class NativeApp(private val a: Main) : NativeHost {
         })
 
         // 5. Streamlined Menu Overlay (zero emojis, no caption history button, fits cleanly in 393dp height)
-        menuOverlay = FrameLayout(a).apply {
+        menuOverlay = PanelFrame().apply {
             visibility = View.GONE
             setOnClickListener { setMenuOpen(false) }
         }
@@ -835,6 +845,12 @@ internal class NativeApp(private val a: Main) : NativeHost {
     }
 
     private fun tickClockAndState() {
+        val returnOnIdle = activeDialog?.returnOnIdle ?: menuOpen
+        if (a.foreground && returnOnIdle && !panelTouchDown &&
+            SystemClock.elapsedRealtime() - lastPanelInput >= 60_000L) {
+            dismissActiveDialog()
+            setMenuOpen(false)
+        }
         val now = Date()
         val cal = Calendar.getInstance()
         dateView.text = SimpleDateFormat("M月d日 EEEE", Locale.JAPAN).format(now)
@@ -884,6 +900,7 @@ internal class NativeApp(private val a: Main) : NativeHost {
     private fun setMenuOpen(open: Boolean) {
         if (open) ui.removeCallbacks(backgroundWake)
         menuOpen = open
+        resetPanelIdle()
         menuOverlay.visibility = if (open) View.VISIBLE else View.GONE
         standbyCol.visibility = if (open || inCall) View.INVISIBLE else View.VISIBLE
         updateDimmer()
@@ -1517,6 +1534,52 @@ internal class NativeApp(private val a: Main) : NativeHost {
 
     // ---- Native Dialogs (all strictly sized <= 754x368dp for Echo Show 5 787x393dp screen) ----
 
+    private fun resetPanelIdle() {
+        panelTouchDown = false
+        lastPanelInput = SystemClock.elapsedRealtime()
+    }
+
+    // The menu and each Dialog have separate input dispatch paths. Observe events
+    // before child buttons, scroll views and sliders consume them.
+    private inner class PanelFrame : FrameLayout(a) {
+        override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+            val handled = super.dispatchTouchEvent(event)
+            // An unhandled DOWN on empty space won't be followed by an UP.
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> if (handled) panelTouchDown = true else resetPanelIdle()
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> resetPanelIdle()
+            }
+            return handled
+        }
+
+        override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+            lastPanelInput = SystemClock.elapsedRealtime()
+            return super.dispatchKeyEvent(event)
+        }
+
+        override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
+            if (event.actionMasked == MotionEvent.ACTION_SCROLL) lastPanelInput = SystemClock.elapsedRealtime()
+            return super.dispatchGenericMotionEvent(event)
+        }
+
+        override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
+            super.onWindowFocusChanged(hasWindowFocus)
+            // A spinner's popup handles its own touches.
+            if (hasWindowFocus && isShown) resetPanelIdle()
+        }
+    }
+
+    // Software keyboards can commit text without sending key events to the dialog.
+    private val panelTextWatcher = object : TextWatcher {
+        override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+        override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+            lastPanelInput = SystemClock.elapsedRealtime()
+        }
+        override fun afterTextChanged(s: Editable?) {}
+    }
+
+    private inner class PanelDialog(val returnOnIdle: Boolean) : Dialog(a)
+
     private fun dismissActiveDialog() {
         activeDialog?.dismiss()
         activeDialog = null
@@ -1530,15 +1593,17 @@ internal class NativeApp(private val a: Main) : NativeHost {
         activeTuneResult = null
     }
 
-    private fun makeDialog(widthDp: Int, heightDp: Int = ViewGroup.LayoutParams.WRAP_CONTENT): Pair<Dialog, LinearLayout> {
+    private fun makeDialog(
+        widthDp: Int, heightDp: Int = ViewGroup.LayoutParams.WRAP_CONTENT, returnOnIdle: Boolean = true
+    ): Pair<Dialog, LinearLayout> {
         dismissActiveDialog()
-        val d = Dialog(a)
+        val d = PanelDialog(returnOnIdle)
         d.requestWindowFeature(Window.FEATURE_NO_TITLE)
         val box = LinearLayout(a).apply {
             orientation = LinearLayout.VERTICAL
             background = NativeUi.rounded(NativeUi.BG_PANEL, 20, a, 0x38FFFFFF, 1)
         }
-        d.setContentView(box)
+        d.setContentView(PanelFrame().apply { addView(box) })
         val maxW = minOf(widthDp, 754)
         val maxH = if (heightDp > 0) minOf(heightDp, 368) else heightDp
         d.window?.apply {
@@ -2006,6 +2071,7 @@ internal class NativeApp(private val a: Main) : NativeHost {
         }
         box.addView(ScrollView(a).apply { addView(rows) }, LinearLayout.LayoutParams(-1, 0, 1f))
         val label = NativeUi.editField(a, "新しい会話の名前（任意）")
+        label.addTextChangedListener(panelTextWatcher)
         addGap(box, label)
         addGap(box, NativeUi.pillButton(a, "声で新しい会話", true).apply {
             setOnClickListener {
@@ -2228,6 +2294,7 @@ internal class NativeApp(private val a: Main) : NativeHost {
                         setOnClickListener { showPhoneQrDialog(PhoneSetup.Focus.MUSE) }
                     }, 8)
                     val tokenInput = NativeUi.editField(a, "mgst_…（本体で直接入力する場合）", password = true)
+                    tokenInput.addTextChangedListener(panelTextWatcher)
                     val errView = TextView(a).apply {
                         setTextColor(0xFFFFDBAD.toInt()); setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f); typeface = NativeUi.uiFont(a)
                     }
@@ -2548,7 +2615,7 @@ internal class NativeApp(private val a: Main) : NativeHost {
     }
 
     private fun showPhoneQrDialog(focus: PhoneSetup.Focus = PhoneSetup.Focus.DEFAULT) {
-        val (d, box) = makeDialog(440, 360)
+        val (d, box) = makeDialog(440, 360, returnOnIdle = false)
         phoneQrDialog = d
         box.addView(LinearLayout(a).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
@@ -2600,7 +2667,7 @@ internal class NativeApp(private val a: Main) : NativeHost {
         phoneQrDialog = null
         phoneQrImage = null
         phoneQrHint = null
-        val (d, box) = makeDialog(500, 340)
+        val (d, box) = makeDialog(500, 340, returnOnIdle = false)
         var submitted = false
         box.setPadding(dp(18), dp(14), dp(18), dp(14))
         box.addView(TextView(a).apply {
@@ -2655,6 +2722,7 @@ internal class NativeApp(private val a: Main) : NativeHost {
             typeface = NativeUi.uiFont(a)
         })
         val field = NativeUi.editField(a, "キャラクター名の読み（任意）", prefs.getString("wakeReading", "").orEmpty())
+        field.addTextChangedListener(panelTextWatcher)
         addGap(box, field)
         addGap(box, NativeUi.pillButton(a, "保存", true).apply {
             setOnClickListener {
