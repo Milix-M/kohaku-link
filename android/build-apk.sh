@@ -2,7 +2,6 @@
 set -e
 umask 077
 tools=${ANDROID_BUILD_TOOLS:-"$ANDROID_HOME/build-tools/35.0.0"}
-platform=${ANDROID_PLATFORM:-"$ANDROID_HOME/platforms/android-35"}
 export PATH="$tools:$PATH"
 mkdir -p ../dist
 out=../dist/Kohaku-Link-2.0.0-native.apk
@@ -19,17 +18,7 @@ bash native-asr/build.sh app
 bash native-live2d/build.sh
 
 rm -rf classes dex
-mkdir -p classes dex
-java -m jdk.compiler/com.sun.tools.javac.Main -Xlint:-options -source 8 -target 8 -bootclasspath "$platform/android.jar":"$tools/core-lambda-stubs.jar" -d classes src/*.java
-
-export ANDROID_PLATFORM="$platform"
-python muse/build.py dex
-manifest=muse-manifest.xml
-sed -e 's/minSdkVersion="26"/minSdkVersion="28"/' -e '/<uses-sdk/r muse/permissions.xml' AndroidManifest.xml > "$manifest"
-
-aapt2 compile --dir res -o res.zip
-aapt2 link --manifest "$manifest" -I "$platform/android.jar" -A assets -0 gguf -0 tsv -0 moc3 -o base.apk res.zip
-python muse/build.py pack
+bash build-base.sh
 python - <<'PY'
 import os,zipfile
 with zipfile.ZipFile('base.apk','a') as z:

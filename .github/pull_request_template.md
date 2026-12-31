@@ -10,7 +10,10 @@
 - [ ] TTS / 音声応答の確認（必要時: `KohakuSpeech` の生成 ms を記録）
 
 ### 模擬テスト済み
-- [ ] `bash scripts/verify.sh`（ハーネス静的検査・構文チェック・単体テスト）通過
+- [ ] `bash scripts/verify.sh`（静的検査・JVM・ウェイクワード・JavaScript）が通過
+- [ ] GitHub Actions の `harness`（Android・Muse・ARMv7 音声を含む）が成功
+
+<!-- 個別ジョブの再現手順は docs/ai-harness/CHECKLIST.md を参照 -->
 
 ### 未確認
 - <!-- 未検証の項目があれば明記 -->

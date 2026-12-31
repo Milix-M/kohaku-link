@@ -27,6 +27,11 @@ fi
 if [ "$mode" != relink ]; then
   mkdir -p "$cache/runtime"
   git -C "$src" archive "$rev" Cargo.toml Cargo.lock crates LICENSE | tar -xf - -C "$cache/runtime"
+  # A clean CI runner has no registry cache. Fetch against the original lock
+  # before adding the local TTS/Yomi path dependencies. Normal builds stay offline.
+  if [[ ${KOHAKU_FETCH_CRATES:-0} == 1 ]]; then
+    (cd "$cache/runtime" && cargo fetch --locked --target "$target")
+  fi
   python3 - "$cache/runtime" <<'PY'
 from pathlib import Path
 import sys
@@ -144,7 +149,7 @@ PY
 fi
 flags=(-O3 -fPIC -mcpu=cortex-a53 -march=armv8-a -mfpu=neon-fp-armv8 -ffp-contract=off -fvisibility=hidden -ffunction-sections -fdata-sections -Wall -Wextra -Werror)
 "$cc" "${flags[@]}" -c linear.c -o "$cache/linear.o"
-link=("$cache/linear.o" "$cache/target/$target/release/libchibi_asr.a" -Wl,--gc-sections -Wl,--exclude-libs,ALL -Wl,-z,defs -ldl -lm -llog -landroid -s)
+link=("$cache/linear.o" "$cache/target/$target/release/libchibi_asr.a" "-Wl,--gc-sections" "-Wl,--exclude-libs,ALL" "-Wl,-z,defs" -ldl -lm -llog -landroid -s)
 if [ "$mode" = app ]; then
   "$cxx" "${flags[@]}" -fno-exceptions -fno-rtti -nostdlib++ -shared bridge.cpp "${link[@]}" -o "$cache/libkohaku_asr.so"
   (cd "$cache/runtime" && cargo metadata --offline --format-version 1 --filter-platform "$target") > "$cache/meta.json"

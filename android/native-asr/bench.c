@@ -7,7 +7,7 @@
 #include <sys/stat.h>
 #include <fcntl.h>
 #include <unistd.h>
-extern int32_t kohaku_recognize(const uint8_t*,size_t,const int16_t*,size_t,uint8_t*,size_t);
+#include "speech.h"
 static double now(void) {
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC,&ts);
