@@ -170,13 +170,17 @@ internal class SpeechEngine(
         }
     }
 
-    fun playCue(kind: String) {
+    fun playCue(kind: String, onComplete: (() -> Unit)? = null) {
         chimePool.execute {
-            when (kind) {
-                "ready" -> playTone(700.0, 140, 0.14)
-                "sent" -> playTone(980.0, 110, 0.09)
-                "end" -> { playTone(580.0, 100, 0.09); playTone(410.0, 140, 0.09) }
-                "alarm" -> { playTone(784.0, 150, 0.22); playTone(988.0, 150, 0.22); playTone(1175.0, 220, 0.22) }
+            try {
+                when (kind) {
+                    "ready" -> playTone(700.0, 140, 0.14)
+                    "sent" -> playTone(980.0, 110, 0.09)
+                    "end" -> { playTone(580.0, 100, 0.09); playTone(410.0, 140, 0.09) }
+                    "alarm" -> { playTone(784.0, 150, 0.22); playTone(988.0, 150, 0.22); playTone(1175.0, 220, 0.22) }
+                }
+            } finally {
+                onComplete?.invoke()
             }
         }
     }

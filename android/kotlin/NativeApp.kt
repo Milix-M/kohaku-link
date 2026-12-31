@@ -4,7 +4,6 @@ import android.Manifest
 import jp.nuits.muse.protocol.CommandFailure
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
-import android.animation.ObjectAnimator
 import android.app.Dialog
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -54,12 +53,11 @@ internal class NativeApp(private val a: Main) : NativeHost {
         )
     }
     private val voiceLoop by lazy { VoiceLoop(a) }
+    private val greeting by lazy { StandbyGreeting(prefs.getLong("lastGreetingMs", 0L)) }
     private val camera by lazy {
         CameraTracker(a) { x, y, nearby ->
             live2d.setLookTarget(x, y)
-            if (nearby && inQuietHours()) {
-                ui.post { triggerNearbyWake() }
-            }
+            if (nearby) ui.post { onNearbyMotion() }
         }
     }
 
@@ -72,6 +70,7 @@ internal class NativeApp(private val a: Main) : NativeHost {
     private lateinit var stopReplyBtn: FrameLayout
     private lateinit var moreBtn: FrameLayout
     private lateinit var subtitleView: TextView
+    private lateinit var captions: LiveCaptions
     private lateinit var museCard: LinearLayout
     private lateinit var museCardTitle: TextView
     private lateinit var museCardBody: TextView
@@ -89,7 +88,8 @@ internal class NativeApp(private val a: Main) : NativeHost {
     private lateinit var menuPhotoBtn: LinearLayout
     private lateinit var menuMicBtn: LinearLayout
     private lateinit var dockMuseDot: View
-    private lateinit var dimmerView: View
+    private lateinit var dimmerView: FrameLayout
+    private lateinit var nightClock: TextView
     private lateinit var signalFrame: NativeUi.SignalFrameView
 
     // Active state
@@ -104,7 +104,6 @@ internal class NativeApp(private val a: Main) : NativeHost {
     private var museDialogMode: String = ""
     private var museDialogStatus: TextView? = null
     private var museDialogBleName: TextView? = null
-    private var museDialogTalkBtn: View? = null
     private var museDialogPhotoBtn: View? = null
     private var menuOpen = false
     private var lastPanelInput = 0L
@@ -134,7 +133,6 @@ internal class NativeApp(private val a: Main) : NativeHost {
     private var nearbyUntil = 0L
     private var lastDriftBucket = -1L
     private var dimmerDark = false
-    private var dimmerAnim: ObjectAnimator? = null
     private var captionHideTask: Runnable? = null
     private var cardHideTask: Runnable? = null
     private var pendingAiPose: KohakuSkills.AvatarCommand? = null
@@ -143,6 +141,12 @@ internal class NativeApp(private val a: Main) : NativeHost {
     private var followTurnsLeft = 0
     private var sessionDeadline = 0L
     private var cameraEnabled = true
+    private var greetingEnabled: Boolean
+        get() = prefs.getBoolean("nativeGreeting", false)
+        set(value) {
+            greeting.reset(SystemClock.elapsedRealtime())
+            prefs.edit().putBoolean("nativeGreeting", value).apply()
+        }
     private var hardwareMuted = false
     private var activeTuneGraph: NativeUi.TuneGraphView? = null
     private var activeTuneResult: TextView? = null
@@ -164,8 +168,6 @@ internal class NativeApp(private val a: Main) : NativeHost {
 
     // Settings helpers (compatible with existing SharedPreferences keys)
     private val voiceNames = listOf("みお", "やまと", "みみ", "シトラ", "メイド K2")
-    private val lightModes = listOf("system", "auto", "manual")
-    private val lightLabels = listOf("Android に従う", "自動（照度）", "固定")
     private var voiceIndex: Int
         get() = prefs.getInt("nativeVoice", 0).coerceIn(0, voiceNames.lastIndex)
         set(v) { prefs.edit().putInt("nativeVoice", v.coerceIn(0, voiceNames.lastIndex)).apply() }
@@ -243,6 +245,7 @@ internal class NativeApp(private val a: Main) : NativeHost {
 
     override fun onResume() {
         resetPanelIdle()
+        greeting.reset(SystemClock.elapsedRealtime())
         live2d.onResume()
         live2d.burnInProtection = burnInEnabled
         syncMuteState()
@@ -392,7 +395,7 @@ internal class NativeApp(private val a: Main) : NativeHost {
         standbyCol.addView(actionRow, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(14) })
         root.addView(standbyCol, FrameLayout.LayoutParams(dp(440), -1, Gravity.START))
 
-        // 2. Live reply subtitle card (bottom right, synced with TTS playback start)
+        // 2. Transient device messages, separate from the two conversation speakers.
         subtitleView = TextView(a).apply {
             setTextColor(NativeUi.TEXT_MAIN)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
@@ -483,6 +486,13 @@ internal class NativeApp(private val a: Main) : NativeHost {
         root.addView(callBar, FrameLayout.LayoutParams(dp(390), -2, Gravity.BOTTOM or Gravity.START).apply {
             leftMargin = dp(28); bottomMargin = dp(20)
         })
+
+        captions = LiveCaptions(a, ::updateDimmer)
+        root.addView(captions)
+        captions.position(callBar, false)
+        callBar.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            if (inCall) captions.position(callBar, true)
+        }
 
         // 5. Streamlined Menu Overlay (zero emojis, no caption history button, fits cleanly in 393dp height)
         menuOverlay = PanelFrame().apply {
@@ -597,11 +607,20 @@ internal class NativeApp(private val a: Main) : NativeHost {
         })
         root.addView(menuOverlay, FrameLayout.LayoutParams(-1, -1))
 
-        // 6. Quiet hours smooth dimmer overlay (non-interactive, smooth 1.1s transition)
-        dimmerView = View(a).apply {
-            setBackgroundColor(0xA80A0B25.toInt())
+        // The black clock is ordinary content. Only Android controls display brightness.
+        nightClock = TextView(a).apply {
+            typeface = NativeUi.clockFont(a)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 68f)
+            setTextColor(0xFF876C62.toInt())
+            includeFontPadding = false
+        }
+        dimmerView = FrameLayout(a).apply {
+            setBackgroundColor(Color.BLACK)
             alpha = 0f
-            isClickable = false
+            visibility = View.GONE
+            addView(nightClock, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
+            contentDescription = "おやすみモードを一時解除"
+            setOnClickListener { wakeDisplayTemporarily() }
         }
         root.addView(dimmerView, FrameLayout.LayoutParams(-1, -1))
 
@@ -653,10 +672,10 @@ internal class NativeApp(private val a: Main) : NativeHost {
                     }
                 }
                 dockMuseDot.visibility = if (state.connected) View.VISIBLE else View.GONE
-                menuCallBtn.alpha = if (state.connected) 1f else 0.45f
+                menuCallBtn.alpha = if (state.paired) 1f else 0.45f
                 menuPhotoBtn.alpha = if (state.connected) 1f else 0.45f
                 if (inCall) {
-                    if (waitingForMuse && state.unreachable) callPhaseView.text = "サーバーへ再接続中…"
+                    if (waitingForMuse && state.unreachable) callPhaseView.text = "再接続中・聞いているよ"
                     when {
                         !state.paired -> endMuseCall("Muse の登録を確認してください")
                         waitingForMuse && state.connected -> launchConnectedCall()
@@ -673,7 +692,7 @@ internal class NativeApp(private val a: Main) : NativeHost {
                     showSubtitle("Muse とのペアリングが完了しました！接続しています…", 5500L)
                     return
                 }
-                if (prev?.connected == false && state.connected && !inCall && !busy) {
+                if (prev?.connected == false && state.connected && !inCall && !busy && !captions.isShown && !inDarkRoom()) {
                     showSubtitle("Muse に接続しました", 3500L)
                 }
                 if (museDialog?.isShowing == true) {
@@ -696,7 +715,6 @@ internal class NativeApp(private val a: Main) : NativeHost {
                             }
                         }
                         if (state.bleName.isNotEmpty()) museDialogBleName?.text = state.bleName
-                        museDialogTalkBtn?.apply { isEnabled = state.connected; alpha = if (state.connected) 1f else 0.45f }
                         museDialogPhotoBtn?.apply { isEnabled = state.connected; alpha = if (state.connected) 1f else 0.45f }
                     }
                 } else if (state.pairing && activeDialog == null) {
@@ -763,30 +781,52 @@ internal class NativeApp(private val a: Main) : NativeHost {
 
     // ---- Standby Clock / Dimmer / Alerts ----
 
-    private fun inQuietHours(): Boolean {
-        if (!quietEnabled) return false
-        val h = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
-        return h >= 23 || h < 7
-    }
+    private fun inDarkRoom() = quietEnabled && a.echo.isDarkRoom()
 
-    private fun triggerNearbyWake() {
+    private fun wakeDisplayTemporarily() {
         nearbyUntil = SystemClock.elapsedRealtime() + 15_000L
         updateDimmer()
     }
 
+    private fun onNearbyMotion() {
+        if (!a.foreground || !cameraEnabled || !camera.running) return
+        val dark = inDarkRoom()
+        if (dark) wakeDisplayTemporarily()
+        if (!greetingEnabled) return
+        val available = !dark && !hardwareMuted && !busy && !listening && !inCall && !menuOpen &&
+            activeDialog == null && subtitleView.visibility != View.VISIBLE && !captions.isShown && !speech.speaking &&
+            !muse.soundPlaying && !muse.endingCall() && a.hasWindowFocus()
+        val local = java.time.ZonedDateTime.now()
+        val line = greeting.onNearby(SystemClock.elapsedRealtime(), available, local) ?: return
+        prefs.edit().putLong("lastGreetingMs", local.toInstant().toEpochMilli()).apply()
+        val audio = a.getSystemService(android.media.AudioManager::class.java)
+        if (!speakReplies || audio.isMusicActive) {
+            live2d.playPose("smile", line.gesture)
+            showSubtitle(line.text, 7000L)
+            return
+        }
+        busy = true
+        voiceLoop.stop()
+        speakReply(line.text, fromVoice = false, greetingGesture = line.gesture)
+    }
+
     private fun updateDimmer() {
         val now = SystemClock.elapsedRealtime()
-        val shouldDim = inQuietHours() && !menuOpen && !busy && !listening && !inCall &&
-            activeDialog == null && subtitleView.visibility != View.VISIBLE && now >= nearbyUntil
+        val shouldDim = inDarkRoom() && !menuOpen && !busy && !listening && !inCall &&
+            activeDialog == null && subtitleView.visibility != View.VISIBLE && !captions.isShown && now >= nearbyUntil
         if (shouldDim == dimmerDark) return
         dimmerDark = shouldDim
-        dimmerAnim?.cancel()
-        val target = if (shouldDim) 1f else 0f
-        dimmerAnim = ObjectAnimator.ofFloat(dimmerView, "alpha", dimmerView.alpha, target).apply {
-            duration = if (shouldDim) 1200L else 1100L
-            interpolator = DecelerateInterpolator()
-            start()
-        }
+        dimmerView.animate().cancel()
+        live2d.coveredByStandby = false
+        dimmerView.visibility = View.VISIBLE
+        dimmerView.isClickable = shouldDim
+        dimmerView.animate().alpha(if (shouldDim) 1f else 0f)
+            .setDuration(if (shouldDim) 1000L else 220L)
+            .setInterpolator(DecelerateInterpolator())
+            .withEndAction {
+                if (dimmerDark) live2d.coveredByStandby = true
+                else dimmerView.visibility = View.GONE
+            }.start()
     }
 
     private fun updateSignalFrame(state: String) {
@@ -803,6 +843,7 @@ internal class NativeApp(private val a: Main) : NativeHost {
     }
 
     private fun resetBurnInDrift() {
+        nightClock.animate().translationX(0f).translationY(0f).setDuration(600L).start()
         standbyCol.animate().translationX(0f).translationY(0f).setDuration(600L).start()
         museCard.animate().translationX(0f).translationY(0f).setDuration(600L).start()
     }
@@ -855,6 +896,7 @@ internal class NativeApp(private val a: Main) : NativeHost {
         val cal = Calendar.getInstance()
         dateView.text = SimpleDateFormat("M月d日 EEEE", Locale.JAPAN).format(now)
         clockView.text = SimpleDateFormat("HH:mm", Locale.JAPAN).format(now)
+        if (nightClock.text != clockView.text) nightClock.text = clockView.text
 
         val hr = cal.get(Calendar.HOUR_OF_DAY)
         live2d.skyPhase = when (skyMode) {
@@ -869,6 +911,7 @@ internal class NativeApp(private val a: Main) : NativeHost {
                 val phase = bucket * 0.27
                 val sx = (sin(phase) * dp(12)).roundToInt().toFloat()
                 val sy = (cos(phase * 0.73) * dp(8)).roundToInt().toFloat()
+                nightClock.animate().translationX(sx).translationY(sy).setDuration(6000L).start()
                 standbyCol.animate().translationX(sx).translationY(sy).setDuration(6000L).start()
                 val cx = (cos(phase * 0.85) * dp(8)).roundToInt().toFloat()
                 val cy = (sin(phase * 0.61) * dp(6)).roundToInt().toFloat()
@@ -937,6 +980,7 @@ internal class NativeApp(private val a: Main) : NativeHost {
     }
 
     private fun hideSubtitle() {
+        captions.clear()
         captionHideTask?.let { ui.removeCallbacks(it) }
         captionHideTask = null
         subtitleView.visibility = View.GONE
@@ -977,6 +1021,7 @@ internal class NativeApp(private val a: Main) : NativeHost {
             }
         }
         muse.stopSound()
+        if (!follow) hideSubtitle()
         openingConversation = newConversation
         listening = true
         a.echo.duck(true)
@@ -1019,6 +1064,7 @@ internal class NativeApp(private val a: Main) : NativeHost {
     }
 
     private fun handleUtterance(pcm16k: ShortArray) {
+        hideSubtitle()
         val newConversation = openingConversation
         openingConversation = false
         val turn = ++turnEpoch
@@ -1029,6 +1075,10 @@ internal class NativeApp(private val a: Main) : NativeHost {
 
         if (ms.paired && ms.voice) {
             updateStandbyHint("Muse に聞いています…")
+            // Only the original audio is sent. The local transcript is for display, never a second request.
+            CaptionWorker.submit(a.assets, pcm16k.copyOf(), {
+                turn == turnEpoch && a.foreground && !inCall && !hardwareMuted && (busy || captions.isShown)
+            }, captions::heard)
             val le = ByteArray(pcm16k.size * 2)
             for (i in pcm16k.indices) {
                 le[i * 2] = (pcm16k[i].toInt() and 0xFF).toByte()
@@ -1063,11 +1113,13 @@ internal class NativeApp(private val a: Main) : NativeHost {
     private fun handleTextTurn(line: String, fromVoice: Boolean, imageBase64: String = "", newConversation: Boolean = false) {
         val turn = ++turnEpoch
         busy = true
+        if (imageBase64.isNotEmpty()) hideSubtitle()
+        captions.heard(line)
         a.echo.duck(true)
         updateSignalFrame("thinking")
 
         if (!newConversation && imageBase64.isEmpty() && KohakuPolicy.isEndRequest(line)) {
-            speakReply("またね！", fromVoice = false)
+            speakReply("またね！", fromVoice = false, local = true)
             return
         }
         if (!newConversation && imageBase64.isEmpty() && KohakuPolicy.isMuseCallRequest(line)) {
@@ -1091,10 +1143,10 @@ internal class NativeApp(private val a: Main) : NativeHost {
         io.execute {
             val localAns = runLocalCommand(line)
             if (localAns != null) {
-                ui.post { if (turn == turnEpoch && busy) speakReply(localAns, fromVoice = fromVoice) }
+                ui.post { if (turn == turnEpoch && busy) speakReply(localAns, fromVoice = fromVoice, local = true) }
                 return@execute
             }
-            ui.post { if (turn == turnEpoch && busy) speakReply("Muse と連携してから話しかけてね。", fromVoice = fromVoice) }
+            ui.post { if (turn == turnEpoch && busy) speakReply("Muse と連携してから話しかけてね。", fromVoice = fromVoice, local = true) }
         }
     }
 
@@ -1111,13 +1163,7 @@ internal class NativeApp(private val a: Main) : NativeHost {
                 val v = a.echo.volumePercent((st.optInt("volume") + act.delta).coerceIn(0, 100))
                 if (v < 0) "音量を変更できませんでした。" else "音量を${v}パーセントにしたよ。"
             }
-            is KohakuPolicy.LocalAction.SetBrightness -> a.echo.setBrightnessPercent(act.percent)
-            is KohakuPolicy.LocalAction.DeltaBrightness -> a.echo.setBrightnessPercent((st.optInt("brightness") + act.delta).coerceIn(0, 100))
-            is KohakuPolicy.LocalAction.AutoLight -> {
-                a.echo.autoLight(act.enabled)
-                if (act.enabled) "部屋の明るさに合わせるね。" else "自動調光を止めたよ。"
-            }
-            is KohakuPolicy.LocalAction.Volume -> "今の音量は${st.optInt("volume")}パーセントだよ。"
+            is KohakuPolicy.LocalAction.Volume -> "音量は${st.optInt("volume")}パーセントだよ。"
             is KohakuPolicy.LocalAction.Brightness -> "明るさは${st.optInt("brightness")}パーセントだよ。"
             is KohakuPolicy.LocalAction.Ram -> "空きメモリは${st.optLong("free")}メガバイトだよ。"
             is KohakuPolicy.LocalAction.Network -> if (st.optBoolean("network")) "ネットワークに接続しているよ。" else "ネットワークはオフラインだよ。"
@@ -1130,12 +1176,16 @@ internal class NativeApp(private val a: Main) : NativeHost {
         }
     }
 
-    private fun speakReply(text: String, fromVoice: Boolean) {
+    private fun speakReply(text: String, fromVoice: Boolean, greetingGesture: String? = null, local: Boolean = false) {
+        fun display(words: String, durationMs: Long) {
+            if (greetingGesture != null) showSubtitle(words, durationMs)
+            else captions.reply(words, durationMs, local = local)
+        }
         val clean = text.trim()
         if (clean.isEmpty()) { finishTurnError("返事を取得できませんでした。"); return }
 
         if (!speakReplies) {
-            showSubtitle(clean, 8500L)
+            display(clean, 8500L)
             flushPendingAiPose()
             finishTurnDone(fromVoice)
             return
@@ -1148,18 +1198,22 @@ internal class NativeApp(private val a: Main) : NativeHost {
                 if (!busy) return@speak
                 updateSignalFrame("speaking")
                 updateStandbyHint("割り込んで話す")
-                showSubtitle(chunk, 0L)
-                if (idx == 0) flushPendingAiPose()
+                display(chunk, 0L)
+                if (idx == 0) {
+                    if (greetingGesture != null) live2d.playPose("smile", greetingGesture)
+                    else flushPendingAiPose()
+                }
             },
             onComplete = { lastChunk, failed ->
                 if (!busy) return@speak
-                if (failed) showSubtitle(clean, 10_000L)
-                else if (lastChunk.isNotEmpty()) showSubtitle(lastChunk, 7000L)
+                if (failed) display(clean, 10_000L)
+                else if (lastChunk.isNotEmpty()) display(lastChunk, 7000L)
                 finishTurnDone(fromVoice)
             })
     }
 
     private fun finishTurnError(message: String) {
+        captions.clear()
         busy = false
         followTurnsLeft = 0
         sessionDeadline = 0L
@@ -1222,6 +1276,11 @@ internal class NativeApp(private val a: Main) : NativeHost {
         clearPendingAiPose()
         muse.stopSound()
         inCall = true
+        if (!muse.bufferCallInput()) {
+            endMuseCall("通話を開始できませんでした")
+            return
+        }
+        captions.position(callBar, true)
         if (video) {
             live2d.coveredByVideo = true
             videoPanel = VideoPanel(a).also {
@@ -1239,7 +1298,7 @@ internal class NativeApp(private val a: Main) : NativeHost {
         callEpoch++
         standbyCol.visibility = View.INVISIBLE
         callBar.visibility = View.VISIBLE
-        callPhaseView.text = "接続中…"
+        callPhaseView.text = "接続中・聞いているよ"
         a.echo.duck(true)
         updateSignalFrame("thinking")
         updateDimmer()
@@ -1253,7 +1312,7 @@ internal class NativeApp(private val a: Main) : NativeHost {
         val ms = muse.currentState()
         if (!ms.connected) return
         waitingForMuse = false
-        callPhaseView.text = "通話を準備中…"
+        callPhaseView.text = "準備中・聞いているよ"
         ui.removeCallbacks(callStartTimeout)
         ui.postDelayed(callStartTimeout, 35_000L)
         muse.startCall(ms.callMinutes, videoPanel?.decoder, pendingThread) { error ->
@@ -1264,13 +1323,13 @@ internal class NativeApp(private val a: Main) : NativeHost {
     private fun handleMuseCallEvent(event: String, text: String) {
         if (!inCall) return
         when (event) {
+            "captureError" -> endMuseCall(text)
+            "userCaption" -> captions.heard(text)
+            "videoCaption" -> captions.reply(text, 12_000L)
             "ready" -> {
                 callReady = true
                 ui.removeCallbacks(callStartTimeout)
-                if (cuesEnabled) {
-                    muse.maskReadyCue()
-                    speech.playCue("ready")
-                }
+                if (cuesEnabled && muse.maskReadyCue()) speech.playCue("ready")
                 callPhaseView.text = "聞いているよ"
                 updateSignalFrame("listening")
             }
@@ -1287,12 +1346,12 @@ internal class NativeApp(private val a: Main) : NativeHost {
                 updateSignalFrame("thinking")
             }
             "caption" -> if (!callSpeaking && !speakReplies) {
-                showSubtitle(text, 9000L)
+                captions.reply(text, 9000L, streaming = true)
             }
             "say" -> {
                 val ep = callEpoch
                 if (!speakReplies) {
-                    showSubtitle(text, 12_000L)
+                    captions.reply(text, 12_000L)
                     flushPendingAiPose()
                     muse.playedCallSpeech()
                     callPhaseView.text = "聞いているよ"
@@ -1307,14 +1366,14 @@ internal class NativeApp(private val a: Main) : NativeHost {
                         if (!inCall || ep != callEpoch) return@speak
                         callPhaseView.text = "話しています"
                         updateSignalFrame("speaking")
-                        showSubtitle(chunk, 0L)
+                        captions.reply(chunk, 0L)
                         if (idx == 0) flushPendingAiPose()
                     },
                     onComplete = { lastChunk, failed ->
                         if (!inCall || ep != callEpoch) return@speak
                         callSpeaking = false
-                        if (failed) showSubtitle(text, 12_000L)
-                        else if (lastChunk.isNotEmpty()) showSubtitle(lastChunk, 8000L)
+                        if (failed) captions.reply(text, 12_000L)
+                        else if (lastChunk.isNotEmpty()) captions.reply(lastChunk, 8000L)
                         muse.playedCallSpeech()
                         callPhaseView.text = "聞いているよ"
                         updateSignalFrame("listening")
@@ -1353,6 +1412,8 @@ internal class NativeApp(private val a: Main) : NativeHost {
         videoPanel = null
         live2d.coveredByVideo = false
         callBar.visibility = View.GONE
+        captions.clear()
+        captions.position(callBar, false)
         standbyCol.visibility = if (menuOpen) View.INVISIBLE else View.VISIBLE
         live2d.stopPose()
         a.echo.duck(false)
@@ -1368,6 +1429,7 @@ internal class NativeApp(private val a: Main) : NativeHost {
     }
 
     private fun status() = deviceStatus(a)
+        .put("sleep_active", dimmerDark)
         .put("camera_enabled", cameraEnabled).put("media_access", music.authorized())
         .put("live2d", Live2DNative.isAvailable()).put("avatar_enabled", aiAvatarEnabled)
         .put("burn_in_protection", burnInEnabled).put("wake_enabled", wakeEnabled)
@@ -1386,6 +1448,7 @@ internal class NativeApp(private val a: Main) : NativeHost {
         return status().put("muse", link).put("issues", issues)
             .put("wake_listening", mic).put("wake_background", WakeService.listening())
             .put("wake_threshold", wakeThreshold.toDouble()).put("wake_sdk", MultiWake.sdkAvailable)
+            .put("custom_wake", FamilyWake.activeName != null)
             .put("wake_character", MultiWake.names(a).isNotEmpty())
             .put("wake_templates_building", MultiWake.building)
             .put("video_default", videoDefault)
@@ -1476,10 +1539,6 @@ internal class NativeApp(private val a: Main) : NativeHost {
                 if (actual < 0) throw IllegalStateException()
                 JSONObject().put("percent", actual)
             }
-            "brightness" -> {
-                a.echo.setBrightnessPercent(reqInt("percent", 0, 100))
-                JSONObject().put("percent", a.echo.displayBrightness())
-            }
             "avatar" -> {
                 val cmd = KohakuSkills.parseAvatar(args)
                 applyAiAvatarCommand(cmd)
@@ -1514,7 +1573,7 @@ internal class NativeApp(private val a: Main) : NativeHost {
             "notify" -> {
                 val txt = reqStr("text", 160)
                 val announce = a.foreground && activeDialog == null && !busy && !listening &&
-                    !inCall && !speech.speaking && !inQuietHours() && speakReplies
+                    !inCall && !speech.speaking && !inDarkRoom() && speakReplies
                 museCardTitle.text = "Muse お知らせ"
                 museCardBody.text = txt
                 museCard.visibility = View.VISIBLE
@@ -1524,6 +1583,7 @@ internal class NativeApp(private val a: Main) : NativeHost {
                 ui.postDelayed(hide, 60_000L)
                 if (announce) {
                     busy = true
+                    captions.clear()
                     speakReply(txt, fromVoice = false)
                 }
                 JSONObject().put("displayed", true).put("speechRequested", announce)
@@ -1587,7 +1647,6 @@ internal class NativeApp(private val a: Main) : NativeHost {
         museDialogMode = ""
         museDialogStatus = null
         museDialogBleName = null
-        museDialogTalkBtn = null
         museDialogPhotoBtn = null
         activeTuneGraph = null
         activeTuneResult = null
@@ -1703,10 +1762,12 @@ internal class NativeApp(private val a: Main) : NativeHost {
             addGap(right, NativeUi.rowContainer(a, "呼びかけ",
                 NativeUi.pillButton(a, "呼び名", false, 9).apply { setOnClickListener { showWakeNames() } },
                 NativeUi.toggleButton(a, wakeEnabled) { wakeEnabled = it }))
+            addGap(right, NativeUi.rowContainer(a, FamilyWake.activeName ?: "標準の呼びかけ",
+                NativeUi.pillButton(a, "声の登録", false, 9).apply { setOnClickListener { showFamilyWake() } }))
             val sensVals = listOf(1f, 6f, -1f)
             val sensIdx = sensVals.indexOfFirst { abs(it - wakeThreshold) < 0.1f }.let { if (it < 0) 0 else it }
             val tuneBtn = NativeUi.pillButton(a, "テスト", false, 9).apply { setOnClickListener { showWakeTuneDialog() } }
-            addGap(right, NativeUi.rowContainer(a, "呼びかけ感度",
+            addGap(right, NativeUi.rowContainer(a, "標準の感度",
                 NativeUi.spinner(a, listOf("標準", "慎重", "反応しやすい"), sensIdx) { wakeThreshold = sensVals[it] }, tuneBtn))
 
             val listenVals = listOf(7, 9, 15, 30)
@@ -1771,38 +1832,19 @@ internal class NativeApp(private val a: Main) : NativeHost {
 
         // Tab 1: Screen & Room
         val pane1 = twoColPane { left, right ->
-            val brightness = SeekBar(a)
-            val mode = NativeUi.spinner(a, lightLabels, lightModes.indexOf(a.echo.brightnessMode())) {
-                if (lightModes[it] != a.echo.brightnessMode()) {
-                    a.echo.setBrightnessMode(lightModes[it])
-                    brightness.progress = a.echo.displayBrightness()
-                }
-            }
-            addGap(left, NativeUi.rowContainer(a, "調光", mode))
-            addGap(left, NativeUi.sliderRow(a, "明るさ", a.echo.displayBrightness(), brightness) { p, _, _ ->
-                a.echo.setBrightnessPercent(p)
-                mode.setSelection(lightModes.indexOf("manual"))
-            })
-            // Android and the lux sensor can both change the value while this tab is visible.
-            ui.post(object : Runnable {
-                override fun run() {
-                    if (!d.isShowing) return
-                    if (brightness.isShown && !brightness.isPressed) {
-                        mode.setSelection(lightModes.indexOf(a.echo.brightnessMode()))
-                        brightness.progress = a.echo.displayBrightness()
-                    }
-                    ui.postDelayed(this, 500L)
-                }
-            })
-            addGap(left, NativeUi.rowContainer(a, "おやすみモード", NativeUi.toggleButton(a, quietEnabled) { quietEnabled = it }))
+            addGap(left, NativeUi.rowContainer(a, "暗い部屋でおやすみモード", NativeUi.toggleButton(a, quietEnabled) { quietEnabled = it }))
             val skies = listOf("auto", "day", "sunset", "night")
             addGap(left, NativeUi.rowContainer(a, "空の色",
                 NativeUi.spinner(a, listOf("時刻に合わせる", "青空", "夕暮れ", "星空"), skies.indexOf(skyMode).coerceAtLeast(0)) { skyMode = skies[it] }))
 
             addGap(right, NativeUi.rowContainer(a, "カメラで動きを追う", NativeUi.toggleButton(a, cameraEnabled) {
                 cameraEnabled = it
+                greeting.reset(SystemClock.elapsedRealtime())
                 prefs.edit().putBoolean("nativeCamera", it).apply()
                 if (it) camera.start() else camera.stop()
+            }))
+            addGap(right, NativeUi.rowContainer(a, "席に戻ったときに挨拶", NativeUi.toggleButton(a, greetingEnabled) {
+                greetingEnabled = it
             }))
             addGap(right, NativeUi.rowContainer(a, "焼き付き防止モーション", NativeUi.toggleButton(a, burnInEnabled) {
                 burnInEnabled = it
@@ -2148,6 +2190,56 @@ internal class NativeApp(private val a: Main) : NativeHost {
         d.show()
     }
 
+    /** Exact one-minute steps without opening the software keyboard on the small display. */
+    private fun callLimitRow(initial: Int): View {
+        val minutes = TextView(a).apply {
+            typeface = NativeUi.numFont(a)
+            minWidth = dp(26)
+            gravity = Gravity.CENTER
+            textSize = 16f
+            setTextColor(NativeUi.TEXT_ACCENT)
+        }
+        val unit = TextView(a).apply {
+            typeface = NativeUi.uiFont(a)
+            text = "分"
+            setTextColor(NativeUi.TEXT_MAIN)
+        }
+        val down = NativeUi.pillButton(a, "−").apply { contentDescription = "1分短くする" }
+        val up = NativeUi.pillButton(a, "＋").apply { contentDescription = "1分長くする" }
+        val seek = SeekBar(a).apply {
+            min = 1
+            max = 60
+            progress = initial
+            minimumWidth = dp(100)
+            contentDescription = "通話上限（分）"
+        }
+        fun refresh() {
+            minutes.text = seek.progress.toString()
+            down.isEnabled = seek.progress > seek.min
+            up.isEnabled = seek.progress < seek.max
+            down.alpha = if (down.isEnabled) 1f else 0.4f
+            up.alpha = if (up.isEnabled) 1f else 0.4f
+        }
+        refresh()
+        down.setOnClickListener { seek.incrementProgressBy(-1) }
+        up.setOnClickListener { seek.incrementProgressBy(1) }
+        seek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            private var dragging = false
+            override fun onStartTrackingTouch(bar: SeekBar) { dragging = true }
+            override fun onProgressChanged(bar: SeekBar, value: Int, fromUser: Boolean) {
+                refresh()
+                if (!dragging) muse.updateOptions(callMinutes = value)
+            }
+            override fun onStopTrackingTouch(bar: SeekBar) {
+                dragging = false
+                muse.updateOptions(callMinutes = bar.progress)
+            }
+        })
+        return NativeUi.rowContainer(a, "通話上限", down, seek, up, minutes, unit).also {
+            seek.layoutParams = (seek.layoutParams as LinearLayout.LayoutParams).apply { width = dp(105) }
+        }
+    }
+
     private fun showMuseDialog() {
         val ms = muse.currentState()
         val mode = when {
@@ -2321,9 +2413,8 @@ internal class NativeApp(private val a: Main) : NativeHost {
         // Paired: 2-column layout fits all controls on ONE screen
         val body = twoColPane { left, right ->
             val actions = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL }
+            // A paired device can already capture the question while reconnecting.
             val talkBtn = NativeUi.iconPillButton(a, "call", "通話する", true, 11).apply {
-                isEnabled = ms.connected
-                alpha = if (ms.connected) 1f else 0.45f
                 setOnClickListener { d.dismiss(); setMenuOpen(false); startMuseCall() }
             }
             val photoBtn = NativeUi.iconPillButton(a, "camera", "写真で質問", false, 11).apply {
@@ -2331,7 +2422,6 @@ internal class NativeApp(private val a: Main) : NativeHost {
                 alpha = if (ms.connected) 1f else 0.45f
                 setOnClickListener { d.dismiss(); setMenuOpen(false); openPhotoDialog() }
             }
-            museDialogTalkBtn = talkBtn
             museDialogPhotoBtn = photoBtn
             actions.addView(talkBtn, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = dp(8) })
             actions.addView(photoBtn, LinearLayout.LayoutParams(0, -2, 1f))
@@ -2344,11 +2434,7 @@ internal class NativeApp(private val a: Main) : NativeHost {
                 NativeUi.spinner(a, listOf("Muse 音声送信", "端末内文字化"), if (ms.voice) 0 else 1) {
                     muse.updateOptions(voice = it == 0)
                 }), 6)
-            val mins = listOf(5, 15, 30, 60)
-            addGap(left, NativeUi.rowContainer(a, "通話時間の上限",
-                NativeUi.spinner(a, listOf("5分", "15分", "30分", "60分"), mins.indexOf(ms.callMinutes).coerceAtLeast(0)) {
-                    muse.updateOptions(callMinutes = mins[it])
-                }), 6)
+            addGap(left, callLimitRow(ms.callMinutes), 6)
 
             addGap(right, NativeUi.rowContainer(a, "通常の通話", NativeUi.spinner(a,
                 listOf("音声", "ビデオ"), if (videoDefault) 1 else 0) { videoDefault = it == 1 }), 6)
@@ -2409,12 +2495,11 @@ internal class NativeApp(private val a: Main) : NativeHost {
             .put("followEnabled", followEnabled)
             .put("followMinutes", followMinutes)
             .put("followSilenceSec", followSilenceSec)
-            .put("brightness", a.echo.displayBrightness())
-            .put("brightnessMode", a.echo.brightnessMode())
             .put("quietEnabled", quietEnabled)
             .put("skyMode", skyMode)
             .put("orientation", prefs.getString("orientation", "auto") ?: "auto")
             .put("cameraEnabled", cameraEnabled)
+            .put("greetingEnabled", greetingEnabled)
             .put("burnInEnabled", burnInEnabled)
             .put("aiAvatarEnabled", aiAvatarEnabled)
             .put("wakeBoot", prefs.getBoolean("wakeBoot", true))
@@ -2438,8 +2523,8 @@ internal class NativeApp(private val a: Main) : NativeHost {
             "pc", "museToken", "chatName", "videoDefault", "museVoice", "museCallMinutes", "museDirectCall", "museRemote", "museNotify",
             "voiceIndex", "volume", "gainDb", "speakReplies", "duck", "cuesEnabled",
             "wakeEnabled", "wakeReading", "wakeThreshold", "listenLimitSec", "edgeEnabled", "followEnabled", "followMinutes", "followSilenceSec",
-            "brightness", "brightnessMode", "autoLight", "quietEnabled", "skyMode", "orientation",
-            "cameraEnabled", "burnInEnabled", "aiAvatarEnabled",
+            "quietEnabled", "skyMode", "orientation",
+            "cameraEnabled", "greetingEnabled", "burnInEnabled", "aiAvatarEnabled",
             "wakeBoot", "kioskMode", "wakeBackground"
         )
         val lines = ArrayList<String>()
@@ -2477,7 +2562,7 @@ internal class NativeApp(private val a: Main) : NativeHost {
         }
         if (p.has("pc")) lines.add(muse.pc.registration().propose(p.getJSONObject("pc")).summary())
         if (p.has("museVoice")) lines.add("音声認識　" + if (boolVal("museVoice")) "Muse 音声送信" else "端末内文字化")
-        if (p.has("museCallMinutes")) lines.add("通話時間の上限　${intVal("museCallMinutes", setOf(5, 15, 30, 60))}分")
+        if (p.has("museCallMinutes")) lines.add("通話時間の上限　${intRange("museCallMinutes", 1, 60)}分")
         if (p.has("chatName")) {
             require(!p.has("museToken") && muse.currentState().paired)
             lines.add("会話先　" + strVal("chatName", muse.chatNames().toSet()))
@@ -2518,12 +2603,6 @@ internal class NativeApp(private val a: Main) : NativeHost {
             lines.add("無言終了　" + if (s >= 60) "${s / 60}分" else "${s}秒")
         }
 
-        if (p.has("brightness")) lines.add("明るさ　${intRange("brightness", 0, 100)}%")
-        if (p.has("brightnessMode")) {
-            val mode = strVal("brightnessMode", lightModes.toSet())
-            lines.add("調光　" + lightLabels[lightModes.indexOf(mode)])
-        }
-        if (p.has("autoLight")) lines.add("自動調光　${onOff(boolVal("autoLight"))}")
         if (p.has("quietEnabled")) lines.add("おやすみモード　${onOff(boolVal("quietEnabled"))}")
         if (p.has("skyMode")) {
             val v = strVal("skyMode", setOf("auto", "day", "sunset", "night"))
@@ -2534,6 +2613,7 @@ internal class NativeApp(private val a: Main) : NativeHost {
             lines.add("画面の向き　" + when (v) { "portrait" -> "縦向き"; "landscape" -> "横向き"; else -> "端末に合わせる" })
         }
         if (p.has("cameraEnabled")) lines.add("カメラで動きを追う　${onOff(boolVal("cameraEnabled"))}")
+        if (p.has("greetingEnabled")) lines.add("席に戻ったときに挨拶　${onOff(boolVal("greetingEnabled"))}")
         if (p.has("burnInEnabled")) lines.add("焼き付き防止モーション　${onOff(boolVal("burnInEnabled"))}")
         if (p.has("aiAvatarEnabled")) lines.add("Muse で Live2D を操作　${onOff(boolVal("aiAvatarEnabled"))}")
 
@@ -2572,11 +2652,6 @@ internal class NativeApp(private val a: Main) : NativeHost {
             if (p.has("followMinutes")) followMinutes = p.getInt("followMinutes")
             if (p.has("followSilenceSec")) followSilenceSec = p.getInt("followSilenceSec")
 
-            if (p.has("brightness")) a.echo.setBrightnessPercent(p.getInt("brightness"))
-            if (p.has("brightnessMode")) a.echo.setBrightnessMode(p.getString("brightnessMode"))
-            else if (p.has("autoLight") && (!p.has("brightness") || p.getBoolean("autoLight"))) {
-                a.echo.autoLight(p.getBoolean("autoLight"))
-            }
             if (p.has("quietEnabled")) quietEnabled = p.getBoolean("quietEnabled")
             if (p.has("skyMode")) skyMode = p.getString("skyMode")
             if (p.has("orientation")) {
@@ -2587,9 +2662,11 @@ internal class NativeApp(private val a: Main) : NativeHost {
             if (p.has("cameraEnabled")) {
                 val on = p.getBoolean("cameraEnabled")
                 cameraEnabled = on
+                greeting.reset(SystemClock.elapsedRealtime())
                 prefs.edit().putBoolean("nativeCamera", on).apply()
                 if (on) camera.start() else camera.stop()
             }
+            if (p.has("greetingEnabled")) greetingEnabled = p.getBoolean("greetingEnabled")
             if (p.has("burnInEnabled")) burnInEnabled = p.getBoolean("burnInEnabled")
             if (p.has("aiAvatarEnabled")) aiAvatarEnabled = p.getBoolean("aiAvatarEnabled")
 
@@ -2711,6 +2788,22 @@ internal class NativeApp(private val a: Main) : NativeHost {
     private fun setReading(value: String) {
         prefs.edit().putString("wakeReading", WakeNames.reading(value)).apply()
         MultiWake.refresh(a)
+    }
+
+    private fun showFamilyWake() {
+        if (busy || listening || inCall || !a.foreground) return
+        speech.stop()
+        muse.stopSound()
+        val (dialog, box) = makeDialog(720, 356, returnOnIdle = false)
+        FamilyWakeDialog(a, voiceLoop, speech, voiceIndex, speakReplies, cuesEnabled).show(dialog, box) {
+            if (activeDialog === dialog) activeDialog = null
+            a.immersive()
+            updateDimmer()
+            if (wakeEnabled && !hardwareMuted && a.foreground && !inCall && !busy && !listening) {
+                voiceLoop.suppress(700L)
+                voiceLoop.startWake()
+            }
+        }
     }
 
     private fun showWakeNames() {

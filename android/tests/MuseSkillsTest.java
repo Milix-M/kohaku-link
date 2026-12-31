@@ -40,7 +40,8 @@ public final class MuseSkillsTest {
      check(tools.allowed(key,false,true,false));
    }
   }
-  check(names.size()==15 && names.containsAll(List.of("kohaku.wol","kohaku.device_status")) && names.contains("kohaku.health"));
+  check(names.size()==14 && names.containsAll(List.of("kohaku.wol","kohaku.device_status")) && names.contains("kohaku.health"));
+  check(!names.contains("kohaku.brightness") && !tools.allowed("brightness",true,true,true,true));
   PcRegistration empty=new PcRegistration(null,false);
   JSONObject proposal=new JSONObject().put("mac","020000001011").put("ip","").put("tcp","").put("allow",false);
   PcRegistration registered=empty.propose(proposal);
@@ -129,6 +130,6 @@ public final class MuseSkillsTest {
    check(tools.failure(result).isEmpty()==(sent==ChatSendState.ACKNOWLEDGED));
    check(!tools.failure(new ChatResult(sent,null,List.of(),null,ChatProblem.TIMEOUT)).isEmpty());
   }
-  System.out.println("Muse SDK: 15 app commands, PC setup, sound permissions, named chat persistence (incl. kohaku.avatar & display.card), permissions, avatar validation, audio/image and delivery checks passed.");
+  System.out.println("Muse SDK: "+names.size()+" app commands, PC setup, sound permissions, named chat persistence (incl. kohaku.avatar & display.card), permissions, avatar validation, audio/image and delivery checks passed.");
  }
 }

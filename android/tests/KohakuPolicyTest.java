@@ -11,11 +11,35 @@ public final class KohakuPolicyTest {
         if (!ok) throw new AssertionError();
     }
 
+    private static void standbyGreeting() {
+        long minute = 60_000L;
+        java.time.ZonedDateTime local = java.time.ZonedDateTime.parse("2027-01-01T07:30:00+09:00");
+        StandbyGreeting g = new StandbyGreeting(0);
+        g.reset(0);
+        check(g.onNearby(0, true, local).getText().startsWith("おはよう"));
+        check(g.onNearby(minute, true, local.plusMinutes(1)) == null);
+        g = new StandbyGreeting(local.toInstant().toEpochMilli());
+        g.reset(0);
+        check(g.onNearby(20 * minute, true, local.plusMinutes(20)) == null);
+        check(g.onNearby(61 * minute, false, local.plusMinutes(61)) == null);
+        check(g.onNearby(61 * minute + 250, true, local.plusMinutes(61)) == null);
+        check(g.onNearby(75 * minute, true, local.plusMinutes(75)) == null);
+        check(g.onNearby(91 * minute, true, local.plusMinutes(91)) != null);
+        check(g.onNearby(200 * minute, true, local.withHour(23)) == null);
+        check(g.onNearby(300 * minute, true, local.plusDays(1).withHour(6)) == null);
+        System.out.println("PASS  standby greeting, presence, cooldown and quiet hours");
+    }
+
     public static void main(String[] args) {
+        standbyGreeting();
         check(policy.parseLocalAction("ねえ、こはく、音量を３５％にして")
                 .equals(new LocalAction.SetVolume(35)));
-        check(policy.parseLocalAction("画面の明るさを百パーセントにして")
-                .equals(new LocalAction.SetBrightness(100)));
+        check(policy.parseLocalAction("画面の明るさは？") == LocalAction.Brightness.INSTANCE);
+        for (String request : List.of("画面の明るさを百パーセントにして", "自動調光をオンにして", "画面を暗くして")) {
+            LocalAction result = policy.parseLocalAction(request);
+            check(result instanceof LocalAction.Invalid &&
+                    ((LocalAction.Invalid) result).getMessage().contains("Android"));
+        }
         check(policy.parseLocalAction("音量を零にして").equals(new LocalAction.SetVolume(0)));
         for (String input : List.of("音量を101%にして", "画面を-1にして", "音量を1.5にして", "40%にして")) {
             check(policy.parseLocalAction(input) instanceof LocalAction.Invalid);

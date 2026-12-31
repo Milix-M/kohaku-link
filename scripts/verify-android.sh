@@ -33,6 +33,10 @@ from zipfile import ZipFile
 
 with ZipFile("base.apk") as apk:
     for name in ("AndroidManifest.xml", "classes2.dex", "assets/wake-model.json",
+                 "assets/wake/melspectrogram.onnx", "assets/wake/embedding_model.onnx",
+                 "assets/wake/negatives.bin", "assets/echo-muse-custom-wake/LICENSE",
+                 "lib/armeabi-v7a/libcustom_wake_trainer.so", "lib/armeabi-v7a/libonnxruntime.so",
+                 "lib/armeabi-v7a/libonnxruntime4j_jni.so", "lib/armeabi-v7a/libmuse_wakeword.so",
                  "assets/wake-muse.json", "assets/phone.html", "assets/live2d/kohaku.moc3",
                  "assets/fonts/Outfit-Medium.ttf", "assets/fonts/ZenMaruGothic-Medium.ttf"):
         if not apk.getinfo(name).file_size:

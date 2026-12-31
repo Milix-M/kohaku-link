@@ -23,9 +23,9 @@ PR 作成前・実機反映前にエージェントが確認する具体チェ�
 | ローカルでの再現方法 | 確認範囲 |
 | --- | --- |
 | `bash scripts/verify.sh static` | UI・音声・Manifest の制約、Git 管理ファイル、秘密情報のパターン、Bash・Python の構文、検査自体の回帰テスト |
-| `bash scripts/verify.sh jvm` | `PcTargetTest`、`PhoneSetupServerTest`、`android/test_wake.py`。実際の PC への送信やマイク入力は不要 |
+| `bash scripts/verify.sh jvm` | `PcTargetTest`、`PhoneSetupServerTest`、`AmbientLightTest`、`android/test_wake.py`。実際の PC への送信やマイク入力は不要 |
 | `bash scripts/verify.sh js` | JS 構文、スマホ設定、音声ゲート、発話・ウェイクワードなど。CI は Node 22 と 24 で実行 |
-| `bash scripts/verify-android.sh` | Java・Kotlin のコンパイル、DEX、AAPT2、スマホ設定の生成、`MuseSkillsTest`、`VoiceLifecycleTest`、`KohakuPolicyTest` |
+| `bash scripts/verify-android.sh` | Java・Kotlin のコンパイル、DEX、AAPT2、スマホ設定の生成、`MuseSkillsTest`、`VoiceLifecycleTest`、`KohakuPolicyTest`、`FamilyWakeTest` |
 | `bash scripts/verify-native.sh` | ARMv7 ビルド、JNI 型・公開関数、QEMU 上の5話者合成と16 kHz 再認識、WebAssembly Worker |
 
 下の2本は Linux x86_64 / WSL 用。依存ファイルの取得にネットワークを使用する。署名鍵、Muse アカウント、Cubism Core、実機は不要。Android の検査は共通の `android/build-base.sh` まで実行し、署名やインストールは行わない。
@@ -56,6 +56,9 @@ bash scripts/verify-native.sh
 - [ ] 待機画面・メニュー・変更したダイアログのスクリーンショットを `/sdcard/` 経由で取得し、目視で見切れ・崩れがないことを確認した。
 - [ ] 自動復帰を変更した場合、設定を開いて30秒後にタブを切り替え、さらに40秒後も設定が表示され、最後の操作から約1分でメニューも閉じて時計に戻ることを確認した。
 - [ ] 自動復帰やスマホ設定を変更した場合、QR表示と変更確認がそれぞれ1分を過ぎても残り、変更をキャンセルした後のメニューは約1分で閉じることを確認した。
+- [ ] 端末で声の登録・テスト・再起動後の検知・標準への切り替えを試し、登録中に発信しないことを確認した。
+- [ ] 音声・ビデオ通話で接続待ちの発話が冒頭から一度だけ届き、取り消しやミュート後に次の通話へ持ち越されない。双方の字幕と通話上限での終話も確認した。
+- [ ] 暗室と点灯時の待受表示、タップでの一時復帰、Android の明るさ設定が変化しないことを確認した。
 - [ ] TTS 関連を変更した場合、`adb logcat -d -s KohakuSpeech:I` で生成時間（ms）とサンプル数を確認した（発話本文はログに出さない）。
 - [ ] `adb logcat -d -s AndroidRuntime:E` にクラッシュが出ていない。
 

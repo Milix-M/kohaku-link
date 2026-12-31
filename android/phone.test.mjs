@@ -99,8 +99,10 @@ test('Hydrates current device settings and submits only changed fields across al
   initial:{volume:40,brightness:60,burnInEnabled:true,kioskMode:true,museDirectCall:true,skyMode:'auto',voiceIndex:0}
  })
  assert.equal(f.volume.value,'40')
- assert.equal(f.brightness.value,'60')
+ assert.equal(f.brightness,undefined)
+ assert.equal(f.brightnessMode,undefined)
  assert.equal(f.burnInEnabled.checked,true)
+ assert.equal(f.greetingEnabled.checked,false)
  // No changes -> rejected locally
  await submit()
  assert.equal(requests.length,0)
@@ -113,6 +115,7 @@ test('Hydrates current device settings and submits only changed fields across al
  f.volume.value='75';f.volume.dispatch('change')
  f.skyMode.value='night';f.skyMode.dispatch('change')
  f.burnInEnabled.checked=false;f.burnInEnabled.dispatch('change')
+ f.greetingEnabled.checked=true;f.greetingEnabled.dispatch('change')
  f.kioskMode.checked=false;f.kioskMode.dispatch('change')
  f.museCallMinutes.value='30';f.museCallMinutes.dispatch('change')
 
@@ -120,7 +123,7 @@ test('Hydrates current device settings and submits only changed fields across al
  assert.equal(requests.length,1)
  const body=payloadJson(decoded(requests[0]))
  assert.deepEqual(body,{
-  voiceIndex:1,volume:75,skyMode:'night',burnInEnabled:false,kioskMode:false,
+  voiceIndex:1,volume:75,skyMode:'night',burnInEnabled:false,greetingEnabled:true,kioskMode:false,
   museCallMinutes:30
  })
  assert.equal(f.profile.hidden,true)
@@ -199,24 +202,31 @@ test('Missing key, expiry and leaving the page invalidate the form',async()=>{
  }
 })
 
-test('New speakers and manual brightness have stable device IDs',async()=>{
+test('Voice and dark-room clock settings do not write any brightness',async()=>{
  for(const id of [2,3,4]){
-  const {fields:f,submit,requests}=phone({initial:{brightness:60,brightnessMode:'system'}})
+  const {fields:f,submit,requests}=phone({initial:{brightness:60,brightnessMode:'manual'}})
   f.voiceIndex.value=String(id);f.voiceIndex.dispatch('change')
-  f.brightness.value='37';f.brightness.dispatch('input')
-  assert.equal(f.brightnessMode.value,'manual')
+  f.quietEnabled.checked=false;f.quietEnabled.dispatch('change')
   await submit()
-  assert.deepEqual(payloadJson(decoded(requests[0])),{voiceIndex:id,brightness:37,brightnessMode:'manual'})
+  assert.deepEqual(payloadJson(decoded(requests[0])),{voiceIndex:id,quietEnabled:false})
  }
 })
 
-test('Switching back to Android cancels unsaved slider edits',async()=>{
- const {fields:f,submit,requests}=phone({initial:{brightness:75,brightnessMode:'system'}})
- f.brightness.value='37';f.brightness.dispatch('input')
- f.brightnessMode.value='system';f.brightnessMode.dispatch('change')
- await submit()
- assert.equal(requests.length,0)
- assert.equal(f.brightness.value,'75')
+test('Call duration accepts every whole minute from 1 to 60',async()=>{
+ for(const minutes of [1,2,17,59,60]){
+  const {fields:f,submit,requests}=phone({initial:{museCallMinutes:31}})
+  assert.equal(f.museCallMinutes.value,'31')
+  f.museCallMinutes.value=String(minutes);f.museCallMinutes.dispatch('input')
+  await submit()
+  assert.deepEqual(payloadJson(decoded(requests[0])),{museCallMinutes:minutes})
+ }
+ for(const value of ['','0','-1','1.5','60.1','61','7a']){
+  const {fields:f,submit,requests}=phone()
+  f.museCallMinutes.value=value;f.museCallMinutes.dispatch('input')
+  await submit()
+  assert.equal(requests.length,0)
+  assert.match(f.note.textContent,/1〜60分/)
+ }
 })
 
 test('Video call preference is separate from direct calling',async()=>{

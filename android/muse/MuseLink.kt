@@ -63,6 +63,8 @@ internal class MuseLink(private val a: Main) {
     private var backingOff = false
     private var unreachable = false
     @Volatile private var request: Job? = null
+    private data class WaitingCall(val audio: MuseCall, val owner: String, val vm: String?, val thread: String?)
+    private var waiting: WaitingCall? = null
     private var call: MuseCall? = null
     private var callChat: String? = null
     private var creatingChat = false
@@ -123,7 +125,7 @@ internal class MuseLink(private val a: Main) {
             remote = prefs.getBoolean("remote", false),
             notify = prefs.getBoolean("notify", false),
             chatName = selectedChat(),
-            callMinutes = prefs.getInt("callMinutes", 5).coerceIn(5, 60)
+            callMinutes = prefs.getInt("callMinutes", 5).coerceIn(1, 60)
         )
     }
 
@@ -216,7 +218,7 @@ internal class MuseLink(private val a: Main) {
     fun diagnostics(): JSONObject {
         val now = android.os.SystemClock.elapsedRealtime()
         val end = pending()
-        return JSONObject().put("sdk_version", "0.4.0")
+        return JSONObject().put("sdk_version", "0.5.0")
             .put("remote_enabled", prefs.getBoolean("remote", false))
             .put("notifications_enabled", prefs.getBoolean("notify", false))
             .put("direct_call", prefs.getBoolean("directCall", true))
@@ -226,7 +228,7 @@ internal class MuseLink(private val a: Main) {
             .put("prewarm", standby.status()).put("prewarm_failures", standby.failures)
             .put("last_call_warm", standby.lastWarm).put("last_ready_ms", lastReadyMs)
             .put("last_call_error", lastFailure)
-            .put("call", when { endingCall() -> "ending"; call == null -> "idle"; isVideo -> "video"; else -> "voice" })
+            .put("call", when { endingCall() -> "ending"; waiting != null -> "connecting"; call == null -> "idle"; isVideo -> "video"; else -> "voice" })
             .put("last_end_retry_count", completedRetries)
             .put("last_end_retry_ack_age_seconds", if (lastEndAck == 0L) -1L else (now - lastEndAck)/1000)
             .put("end_age_seconds", end?.let { ((System.currentTimeMillis() - it.created)/1000).coerceAtLeast(0) } ?: 0)
@@ -447,7 +449,7 @@ internal class MuseLink(private val a: Main) {
         if (remote == false) stopSound()
         if (remote != null) edit.putBoolean("remote", remote)
         if (notify != null) edit.putBoolean("notify", notify)
-        if (callMinutes != null) edit.putInt("callMinutes", callMinutes.coerceIn(5, 60))
+        if (callMinutes != null) edit.putInt("callMinutes", callMinutes.coerceIn(1, 60))
         edit.apply()
         emit()
     }
@@ -621,11 +623,13 @@ internal class MuseLink(private val a: Main) {
     fun isInCall(): Boolean = call != null
 
     private fun lostAccess() {
-        if (call != null) stopRequests() else request?.cancel()
+        if (call != null || waiting != null) stopRequests() else request?.cancel()
     }
 
     fun stopRequests() {
         stopSound()
+        waiting?.audio?.end()
+        waiting = null
         val current = request
         if (call != null && current != null) {
             WakeService.finishing = true
@@ -649,9 +653,7 @@ internal class MuseLink(private val a: Main) {
         request = null
     }
 
-    fun maskReadyCue() {
-        call?.suppressCue(300)
-    }
+    fun maskReadyCue() = call?.armReadyCue() == true
 
     fun playedCallSpeech() {
         call?.played()
@@ -714,45 +716,73 @@ internal class MuseLink(private val a: Main) {
         }
     }
 
+    /** Called only after an explicit wake or call action, never for a standby prewarm. */
+    fun bufferCallInput(): Boolean {
+        if (!active || destroyed || waiting != null || call != null || request != null || endingCall() ||
+            !a.has(Manifest.permission.RECORD_AUDIO) || WakeService.muted(a)) return false
+        val owner = paired()?.pairingId ?: return false
+        lateinit var audio: MuseCall
+        audio = MuseCall(scope, a.assets, sound, { active && !WakeService.muted(a) }) { what, text ->
+            val generation = audio.generation
+            ui.post {
+                if (what == "captureError") {
+                    if (call === audio || waiting?.audio === audio) {
+                        stopRequests()
+                        listener?.onCallEvent(what, text)
+                    }
+                    return@post
+                }
+                if (call !== audio || generation != audio.generation) return@post
+                if (what == "ready") {
+                    lastReadyMs = android.os.SystemClock.elapsedRealtime() - lastCallStart
+                    Log.i("KohakuMuse", if (isVideo) "Video ready" else "Voice ready")
+                }
+                listener?.onCallEvent(what, text)
+            }
+        }
+        waiting = WaitingCall(audio, owner, vm, prefs.getString("sideThread", null))
+        audio.buffer()
+        return true
+    }
+
     fun startCall(minutes: Int = currentState().callMinutes, video: VideoH264Sink? = null, oneTimeThread: String? = null, onEnded: (error: String) -> Unit) {
+        val pending = waiting
+        waiting = null
+        fun reject(message: String) {
+            pending?.audio?.end()
+            onEnded(message)
+        }
         val session = service?.session
         val target = vm
         val account = paired()
         if (endingCall() || ending != null) {
-            onEnded("前の通話の終了を確認中です")
+            reject("前の通話の終了を確認中です")
             return
         }
-        val thread = (oneTimeThread ?: prefs.getString("sideThread", null))?.takeIf { it.isNotEmpty() }
-        if (session == null || account == null || target == null) {
-            onEnded("Muse に接続できていません。スマホの Muse と通信状態を確認してください")
+        if (session == null || account == null || target == null || !active || destroyed) {
+            reject("Muse に接続できていません。スマホの Muse と通信状態を確認してください")
             return
         }
         if (request != null) {
-            onEnded("前の依頼を処理中です")
+            reject("前の依頼を処理中です")
             return
         }
-        if (WakeService.muted(a) || !a.has(Manifest.permission.RECORD_AUDIO)) {
-            onEnded("マイクを確認してください")
+        if (pending == null || WakeService.muted(a) || !a.has(Manifest.permission.RECORD_AUDIO)) {
+            reject("マイクを確認してください")
             return
         }
+        if (pending.owner != account.pairingId || (pending.vm != null && pending.vm != target) ||
+            (oneTimeThread == null && pending.thread != prefs.getString("sideThread", null))) {
+            reject("接続先が変わったため通話を中止しました")
+            return
+        }
+        val thread = (oneTimeThread ?: pending.thread)?.takeIf { it.isNotEmpty() }
         lastCallStart = android.os.SystemClock.elapsedRealtime()
         lastReadyMs = -1L
         lastFailure = ""
         isVideo = video != null
-        lateinit var live: MuseCall
-        live = MuseCall(scope) { ev ->
-            val generation = live.generation
-            val what = ev.optString("event")
-            val txt = ev.optString("text")
-            ui.post {
-                if (call !== live || generation != live.generation) return@post
-                if (what == "ready") lastReadyMs = android.os.SystemClock.elapsedRealtime() - lastCallStart
-                if (what == "ready") Log.i("KohakuMuse", if (video == null) "Voice ready" else "Video ready")
-                listener?.onCallEvent(what, txt)
-            }
-        }
+        val live = pending.audio
         stopSound()
-        live.soundPlaying = { soundPlaying }
         callChat = if (oneTimeThread == null) selectedChat() else "一時指定"
         call = live
         request = scope.launch {
@@ -781,6 +811,7 @@ internal class MuseLink(private val a: Main) {
             } catch (_: LinkageError) {
                 problem = "この端末では通話機能を読み込めませんでした"
             } finally {
+                live.end()
                 val err = problem
                 ui.post {
                     if (call !== live) return@post

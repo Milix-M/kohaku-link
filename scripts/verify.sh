@@ -14,9 +14,9 @@ verify_jvm() (
   tmp="$(mktemp -d)"
   trap 'rm -rf "$tmp"' EXIT
   javac -encoding UTF-8 -d "$tmp" \
-    android/src/{PcTarget,PhoneSetupServer}.java \
-    android/tests/{PcTargetTest,PhoneSetupServerTest}.java
-  for suite in PcTargetTest PhoneSetupServerTest; do
+    android/src/{AmbientLight,PcTarget,PhoneSetupServer}.java \
+    android/tests/{AmbientLightTest,PcTargetTest,PhoneSetupServerTest}.java
+  for suite in AmbientLightTest PcTargetTest PhoneSetupServerTest; do
     java -ea -cp "$tmp" "jp.kohaku.roomlink.$suite"
   done
   python3 android/test_wake.py
