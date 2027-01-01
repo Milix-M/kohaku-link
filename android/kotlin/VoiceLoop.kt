@@ -54,6 +54,7 @@ internal class VoiceLoop(private val context: Context) {
     @Volatile private var listenDeadlineMs: Long = 0L
     @Volatile private var listenRequestSeq: Int = 0
     @Volatile private var tuneFrames: Int = 0
+    @Volatile private var tuneThreshold = 1.0
 
     fun suppress(ms: Long) {
         suppressUntilMs = maxOf(suppressUntilMs, SystemClock.elapsedRealtime() + ms)
@@ -77,10 +78,18 @@ internal class VoiceLoop(private val context: Context) {
         ensureThread()
     }
 
-    @Synchronized fun startTune() {
+    @Synchronized fun startTune(value: Double) {
+        // Discard an unfinished candidate and pending callbacks from a previous test.
+        stop()
+        tuneThreshold = value
         tuneFrames = 0
         mode = Mode.TUNE
         ensureThread()
+    }
+
+    @Synchronized private fun stopTune(epoch: Int) {
+        // Stay idle while the dialog is open. Its dismiss callback resumes standby.
+        if (gen.get() == epoch && mode == Mode.TUNE) mode = Mode.STOPPED
     }
 
     @Synchronized fun stop() {
@@ -170,14 +179,15 @@ internal class VoiceLoop(private val context: Context) {
                     var pwr = 0.0
                     for (s in frame) { val v = s / 32768.0; pwr += v * v }
                     val lvl = sqrt(pwr / frame.size).toFloat()
-                    val sc = wake.feedStandard(if (tuneFrames < 150) frame else ShortArray(WakeDetector.FRAME), threshold)
+                    fun test(input: ShortArray) = wake.feedStandard(input, tuneThreshold, test = true)
+                    val sc = test(if (tuneFrames < 150) frame else ShortArray(WakeDetector.FRAME))
                     val scoreVal = if (sc.isFinite()) sc.toFloat() else null
                     ui.post { if (gen.get() == epoch) listener?.onTuneFrame(lvl, scoreVal) }
                     tuneFrames++
                     if (tuneFrames == 150) {
                         val silence = ShortArray(WakeDetector.FRAME)
-                        for (k in 0 until 32) {
-                            val tailSc = wake.feedStandard(silence, threshold)
+                        for (k in 0 until WakeDetector.MAX_SILENCE_FRAMES) {
+                            val tailSc = test(silence)
                             if (tailSc.isFinite()) {
                                 val f = tailSc.toFloat()
                                 ui.post { if (gen.get() == epoch) listener?.onTuneFrame(0f, f) }
@@ -186,10 +196,10 @@ internal class VoiceLoop(private val context: Context) {
                     }
                     // Allow a trailing local name match to finish while draining the mic.
                     if (tuneFrames >= 150 && (!wake.decoding || tuneFrames >= 260)) {
-                        val tail = wake.feedStandard(ShortArray(WakeDetector.FRAME), threshold)
+                        val tail = test(ShortArray(WakeDetector.FRAME))
                         if (tail.isFinite()) ui.post { if (gen.get() == epoch) listener?.onTuneFrame(0f, tail.toFloat()) }
                         wake.reset()
-                        finishMode(epoch, Mode.TUNE)
+                        stopTune(epoch)
                         ui.post { if (gen.get() == epoch) listener?.onTuneFinished() }
                     }
                     continue

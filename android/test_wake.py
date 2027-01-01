@@ -26,7 +26,7 @@ final class WakeCheck {
   return values;
  }
  static WakeDetector detector;
- static void check(short[] pcm,double expected,String name) {
+ static double runDetector(short[] pcm) {
   detector.reset();
   double score=Double.NEGATIVE_INFINITY;
   short[] frame=new short[320];
@@ -34,6 +34,10 @@ final class WakeCheck {
    System.arraycopy(pcm,i,frame,0,320);
    score=Math.max(score,detector.feed(frame));
   }
+  return score;
+ }
+ static void check(short[] pcm,double expected,String name) {
+  double score=runDetector(pcm);
   System.out.println(name+" "+score);
   if(score!=expected&&!(Math.abs(score-expected)<1e-4))throw new AssertionError(name);
  }
@@ -45,6 +49,31 @@ final class WakeCheck {
    pcm[i+4800]=(short)((b&128)!=0?-v:v);
   }
   check(pcm,score,name);
+  if(name.equals("quickb")){
+   // Insert silence into the existing gap after the 17-frame prefix.
+   int cut=4800+20*320;
+   for(int extra:new int[]{29,40}){
+    short[] spaced=new short[pcm.length+extra*320];
+    System.arraycopy(pcm,0,spaced,0,cut);
+    System.arraycopy(pcm,cut,spaced,cut+extra*320,pcm.length-cut);
+    double spacedScore=runDetector(spaced);
+    System.out.println("pause "+extra+" "+spacedScore);
+    if((spacedScore>=1)!=(extra==29))throw new AssertionError("prefix gap "+extra);
+   }
+  }
+  boolean positive=score>=1;
+  short[] far=pcm.clone();
+  for(int i=0;i<far.length;i++)far[i]=(short)(far[i]*.025);
+  if((runDetector(far)>=1)!=positive)throw new AssertionError("quiet "+name);
+  // Continuous noise at startup used to leave the detector stuck in a long utterance.
+  short[] fan=new short[96000+pcm.length];
+  java.util.Random random=new java.util.Random(77);
+  for(int i=0;i<fan.length;i++)fan[i]=(short)(random.nextGaussian()*260);
+  if(runDetector(fan)>=1)throw new AssertionError("fan alone");
+  for(int i=0;i<pcm.length;i++)fan[96000+i]+=pcm[i];
+  double recovered=runDetector(fan);
+  System.out.println("after fan "+name+" "+recovered);
+  if((recovered>=1)!=positive)throw new AssertionError("after fan "+name);
  }
  public static void main(String[] args)throws Exception{
   double[][] bias=new double[4][];

@@ -6,6 +6,7 @@ import java.util.Arrays;
 // candidate utterance. Feature extraction and the CNN only run after silence.
 final class WakeDetector {
  static final int FRAME=320;
+ static final int MAX_SILENCE_FRAMES=42;
  private static final int N=512, B=26, D=13;
  private final double[] hann=new double[400],cos=new double[N],sin=new double[N];
  private final double[][] dct=new double[D][B],bias;
@@ -15,7 +16,8 @@ final class WakeDetector {
  private final short[][] ring=new short[146][FRAME];
  private int pos,used,loud,quiet,count;
  private boolean active,tooLong;
- private double base=.002;
+ private double base=.002,blockMin=1;
+ private int blockFrames;
 
  WakeDetector(double[][] bias,float[][] weights){
   this.bias=bias;this.weights=weights;
@@ -26,14 +28,23 @@ final class WakeDetector {
  }
  void reset(){
   candidate=null;
-  base=.002;used=loud=quiet=count=pos=0;active=tooLong=false;
+  base=.002;blockMin=1;blockFrames=0;used=loud=quiet=count=pos=0;active=tooLong=false;
   for(short[] frame:ring)Arrays.fill(frame,(short)0);
  }
  double feed(short[] frame){
   double power=0;
   for(short v:frame){double sample=v/32768.;power+=sample*sample;}
   double level=Math.sqrt(power/FRAME);
-  boolean above=level>Math.max(active?.004:.007,base*(active?1.95:3.15));
+  // A constant fan louder than the start gate must not keep a segment open forever.
+  // Only learn from a sustained minimum after a segment is too long to be a wake.
+  if(tooLong){
+   blockMin=Math.min(blockMin,level);
+   if(++blockFrames>=25){
+    base=Math.max(base,Math.min(.04,blockMin));
+    blockFrames=0;blockMin=1;
+   }
+  }
+  boolean above=level>Math.max(active?.0015:.0025,base*(active?1.95:3.15));
   if(!active&&!above)base+=(Math.min(.04,level)-base)*.044;
   System.arraycopy(frame,0,ring[pos],0,FRAME);
   pos=(pos+1)%ring.length;
@@ -46,7 +57,12 @@ final class WakeDetector {
    if(above)loud++;
    quiet=above?0:quiet+1;
    if(used>145){used--;tooLong=true;}
-   if(quiet>=(loud<=22?32:22)){
+   // A short "Hey" or "nee" can precede the name by more than 640 ms.
+   // Bound the voiced time and total span (including pre-roll) so a complete
+   // phrase still finishes after the normal 440 or 640 ms of silence.
+   boolean prefix=loud<=18 && used-quiet<=33;
+   int endFrames=prefix ? MAX_SILENCE_FRAMES : (loud<=22 ? 32 : 22);
+   if(quiet>=endFrames){
     double result=Double.NEGATIVE_INFINITY;
     candidate=null;
     if(loud>=7&&!tooLong){
@@ -56,14 +72,47 @@ final class WakeDetector {
       short[] row=ring[(pos+ring.length-used+i)%ring.length];
       for(int j=0;j<FRAME;j++)a[i*FRAME+j]=row[j]/32768f;
      }
+     condition(a,base);
      result=score(a);
      if(candidate!=null && onCandidate!=null)onCandidate.accept(a);
     }
-    used=loud=quiet=count=0;active=tooLong=false;
+    blockFrames=0;blockMin=1;used=loud=quiet=count=0;active=tooLong=false;
     return result;
    }
   }
   return Double.NEGATIVE_INFINITY;
+ }
+ // Normalize only completed candidates, after the speech gate. Keep the same
+ // waveform for both the acoustic models and the local transcription pass.
+ private static void condition(float[] a,double noise){
+  float peak=0;
+  for(float v:a)peak=Math.max(peak,Math.abs(v));
+  if(peak==0)return;
+  double gain=Math.min(24,Math.max(1,.25/peak));
+  if(gain==1)return;
+  suppressFloor(a,noise,gain);
+ }
+ // Match the same reference with a modest noise floor in addition to clean speech.
+ // This runs only while building synthetic templates, never on microphone input.
+ float[] noiseReference(float[] clean){
+  java.util.Random random=new java.util.Random(59);
+  double energy=0;
+  for(float v:clean)energy+=v*v;
+  double noise=.18*Math.sqrt(energy/clean.length);
+  float[] a=clean.clone();
+  for(int i=0;i<a.length;i++)a[i]+=random.nextGaussian()*noise;
+  suppressFloor(a,noise,1);
+  return features(a);
+ }
+ private static void suppressFloor(float[] a,double noise,double gain){
+  for(int i=0;i<a.length;i+=FRAME){
+   int end=Math.min(i+FRAME,a.length);
+   double p=0;
+   for(int j=i;j<end;j++)p+=a[j]*a[j];
+   double factor=gain;
+   if(noise>=.0001)factor*=Math.max(0,1-1.25*noise*noise*(end-i)/Math.max(p,1e-12));
+   for(int j=i;j<end;j++)a[j]*=factor;
+  }
  }
  private double[] feature(float[] a,int offset){
   Arrays.fill(x,0);Arrays.fill(y,0);

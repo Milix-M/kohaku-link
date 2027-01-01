@@ -15,6 +15,7 @@ internal object WakeNames {
         .replace("ー","")
     fun matches(text: String, names: List<String>): Boolean {
         val line = normalize(text)
+        if (line in listOf("ねえこはく", "ねぇこはく", "ねえ琥珀", "ねぇ琥珀")) return true
         val prefix = listOf("hey", "へい", "へえ", "へぃ", "へ").firstOrNull { line.startsWith(it) } ?: return false
         val name = line.removePrefix(prefix)
         if (prefix == "へ" && name.length < 3) return false
@@ -29,12 +30,13 @@ internal object WakeNames {
     }
 
     // Banded alignment of short utterances, using the same 72 x 14 features as the Kohaku detector.
-    fun distance(a: FloatArray, b: FloatArray): Double {
+    fun distance(a: FloatArray, b: FloatArray, limit: Double = Double.POSITIVE_INFINITY): Double {
         var prev = DoubleArray(73) { Double.POSITIVE_INFINITY }
         var row = prev.copyOf()
         prev[0] = 0.0
         for (i in 1..72) {
             row.fill(Double.POSITIVE_INFINITY)
+            var minimum = Double.POSITIVE_INFINITY
             for (j in max(1,i-13)..min(72,i+13)) {
                 var sum = 0.0
                 for (k in 0..13) {
@@ -42,10 +44,37 @@ internal object WakeNames {
                     sum += d*d
                 }
                 row[j] = sum + minOf(prev[j-1], prev[j]+0.08, row[j-1]+0.08)
+                minimum = min(minimum, row[j])
             }
+            // All remaining costs are nonnegative. No path can beat this template's best match.
+            if (minimum >= limit * 72) return Double.POSITIVE_INFINITY
             val swap = prev; prev = row; row = swap
         }
         return prev[72]/72
+    }
+}
+
+/** Distances are lower for closer matches. Never let a near miss raise the CNN score. */
+internal class WakeMatch {
+    var muse = Double.POSITIVE_INFINITY
+    var similar = Double.POSITIVE_INFINITY
+    var character = Double.POSITIVE_INFINITY
+    var kohaku = Double.POSITIVE_INFINITY
+
+    fun accept(museScore: Double, threshold: Double, kohakuScore: Double): String? {
+        val cutoff = .255 - (threshold - 1) * .009
+        val distinct = muse + .025 < similar
+        // The Japanese classifier also fires on unrelated sounds. Require acoustic
+        // support for it, or let exact local transcription decide below.
+        if (distinct && museScore >= 5 + (threshold - 1) * .55 && muse < .95 - (threshold - 1) * .025)
+            return "hey_muse_ja"
+        if (character < .29 - (threshold - 1) * .006 && character < muse) return "hey_name"
+        if (distinct && muse < cutoff) return "hey_muse_ja"
+        if (kohaku < cutoff * .8) return "kohaku"
+        // Near the selected line, reject unrelated words even if the CNN just passed.
+        val support = if (kohakuScore >= 4.0) .8 else cutoff * 1.6
+        if (kohakuScore >= threshold && kohaku < support) return "kohaku"
+        return null
     }
 }
 
@@ -57,7 +86,9 @@ internal class MultiWake(context: Context) : WakeStream {
         private val inFlight = AtomicBoolean()
         @Volatile private var requested = ""
         @Volatile var building = false
-        @Volatile private var references = listOf<Pair<String,FloatArray>>()
+        private enum class Kind { MUSE, SIMILAR, CHARACTER, KOHAKU }
+        private data class Reference(val kind: Kind, val name: String, val features: FloatArray)
+        @Volatile private var references = listOf<Reference>()
         @Volatile var sdkAvailable = false
         @Volatile var lastHit = ""
         @Volatile var lastHitMs = 0L
@@ -78,15 +109,33 @@ internal class MultiWake(context: Context) : WakeStream {
                 android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
                 try {
                     val model = WakeModels.load(app)
-                    val next = mutableListOf<Pair<String,FloatArray>>()
-                    for (voice in listOf(1, 0, 3, 2, 4)) for (prefix in listOf("ヘイ、", "ヘイ")) {
-                        for (name in (names + "ミューズ").distinct()) {
+                    val next = mutableListOf<Reference>()
+                    fun add(kind: Kind, phrase: String, voice: Int, name: String = "") {
+                        if (requested != key) return
+                        val raw = LocalSpeech.speak(app.assets, phrase, voice) ?: return
+                        val pcm = FloatArray(raw.size*2/3) { raw[it*3/2] / 32768f }
+                        model.features(pcm)?.let { next.add(Reference(kind, name, it)) }
+                        model.noiseReference(pcm)?.let { next.add(Reference(kind, name, it)) }
+                    }
+                    for (voice in listOf(1, 0, 3, 2, 4)) {
+                        // Publish similar-sounding counterexamples together with the first positives.
+                        if (voice <= 1) {
+                            add(Kind.SIMILAR, "ヘイ、ニュース", voice)
+                            add(Kind.SIMILAR, "はい、ニュース", voice)
+                        }
+                        for (pause in listOf("、", "")) {
                             if (requested != key) return@execute
-                            val raw = LocalSpeech.speak(app.assets, prefix + name, voice) ?: continue
-                            val pcm = FloatArray(raw.size*2/3) { raw[it*3/2] / 32768f }
-                            model.features(pcm)?.let { next.add(name to it) }
+                            val prefix = "ヘイ" + pause
+                            add(Kind.MUSE, prefix + "ミューズ", voice)
+                            for (name in names) add(Kind.CHARACTER, prefix + name, voice, name)
+                            add(Kind.KOHAKU, "ねえ" + pause + "こはく", voice)
                             if (requested == key) references = next.toList()
                         }
+                    }
+                    // Keep the initial templates available while adding emphatic intonation.
+                    for (voice in listOf(1, 0)) {
+                        add(Kind.MUSE, "ヘイ、ミューズ！", voice)
+                        if (requested == key) references = next.toList()
                     }
                 } finally { if (requested == key) building = false }
             }
@@ -154,11 +203,13 @@ internal class MultiWake(context: Context) : WakeStream {
         return threshold + 1.0
     }
 
-    fun feedStandard(frame: ShortArray, threshold: Double): Double {
+    fun feedStandard(frame: ShortArray, threshold: Double, test: Boolean = false): Double {
         dirty = true
         fun hit(kind: String): Double {
-            lastHit = kind
-            lastHitMs = SystemClock.elapsedRealtime()
+            if (!test) {
+                lastHit = kind
+                lastHitMs = SystemClock.elapsedRealtime()
+            }
             return threshold + 1.0
         }
         if (sdk(frame, threshold)) return hit("hey_muse")
@@ -171,16 +222,26 @@ internal class MultiWake(context: Context) : WakeStream {
         candidate = null
         val features = legacy.candidate ?: return score
         legacy.candidate = null
-        if (score >= threshold) { hit("kohaku"); return score }
+        // Low-confidence scores, especially after boosting distant speech, need a
+        // matching phrase as well. A clear match still takes the original fast path.
+        val templates = references
+        val margin = if (templates.isEmpty()) 0.0 else 1.0
+        if (score >= maxOf(4.0, threshold + margin)) { hit("kohaku"); return score }
         val museScore = muse.classify(features)
-        if (museScore >= 5 + (threshold-1)*.55) return hit("hey_muse_ja")
         val currentNames = names(app)
-        val best = references.asSequence().filter { it.first == "ミューズ" || it.first in currentNames }
-            .map { it.first to WakeNames.distance(features, it.second) }.minByOrNull { it.second }
-        val cutoff = (0.38 - (threshold-1)*0.014).coerceIn(.26,.44)
-        if (best != null && best.second < cutoff)
-            return hit(if (best.first == "ミューズ") "hey_muse_ja" else "hey_name")
-        if (pcm.size in 8800..40000 && (best == null || best.second < 1.4 - (threshold-1)*.04)
+        val match = WakeMatch()
+        for (ref in templates) {
+            fun closer(best: Double) = min(best, WakeNames.distance(features, ref.features, best))
+            when (ref.kind) {
+                Kind.MUSE -> match.muse = closer(match.muse)
+                Kind.SIMILAR -> match.similar = closer(match.similar)
+                Kind.KOHAKU -> match.kohaku = closer(match.kohaku)
+                Kind.CHARACTER -> if (ref.name in currentNames) match.character = closer(match.character)
+            }
+        }
+        match.accept(museScore, threshold, score)?.let { return hit(it) }
+        val best = minOf(match.character, match.muse, match.kohaku)
+        if (pcm.size in 8800..40000 && (!best.isFinite() || best < 1.4 - (threshold-1)*.04)
             && inFlight.compareAndSet(false, true)) {
             val token = epoch
             decodingEpoch = token
@@ -190,7 +251,7 @@ internal class MultiWake(context: Context) : WakeStream {
                     for (i in pcm.indices) padded[i+1800] = (pcm[i] * 32768).toInt().toShort()
                     var heard = LocalSpeech.transcribe(app.assets, padded).orEmpty()
                     // A second pass without leading silence helps with a separated "Hey, <name>".
-                    if (token == epoch && best != null && best.first in currentNames && best.second < 1.03 &&
+                    if (token == epoch && match.character == best && best < 1.03 &&
                         !WakeNames.matches(heard, currentNames)) {
                         val start = pcm.indexOfFirst { abs(it) >= .012f }
                         val end = pcm.indexOfLast { abs(it) >= .012f }
@@ -206,6 +267,7 @@ internal class MultiWake(context: Context) : WakeStream {
                 } finally { decodingEpoch = -1; inFlight.set(false) }
             }
         }
-        return score
+        // Both microphone loops compare the return value directly with threshold.
+        return if (score < threshold) score else Double.NEGATIVE_INFINITY
     }
 }

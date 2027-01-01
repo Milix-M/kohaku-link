@@ -2885,6 +2885,11 @@ internal class NativeApp(private val a: Main) : NativeHost {
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(s: SeekBar?, p: Int, fromUser: Boolean) {
                     val v = p / 4f - 3f
+                    if (voiceLoop.mode == VoiceLoop.Mode.TUNE) voiceLoop.stop()
+                    if (graph.threshold != v) {
+                        graph.clear()
+                        result.text = "3秒テスト中に呼びかけてください"
+                    }
                     graph.threshold = v
                     graph.invalidate()
                     valView.text = String.format(Locale.US, "%.2f", v)
@@ -2915,7 +2920,7 @@ internal class NativeApp(private val a: Main) : NativeHost {
         actions.addView(NativeUi.pillButton(a, "3秒テスト", true).apply {
             setOnClickListener {
                 graph.clear(); result.text = "呼びかけてね　あと3秒"
-                voiceLoop.startTune()
+                voiceLoop.startTune(graph.threshold.toDouble())
             }
         }, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = dp(6) })
         actions.addView(NativeUi.pillButton(a, "保存", false).apply {
@@ -2925,10 +2930,11 @@ internal class NativeApp(private val a: Main) : NativeHost {
         d.setOnDismissListener {
             if (activeDialog === d) activeDialog = null
             activeTuneGraph = null; activeTuneResult = null
+            if (voiceLoop.mode == VoiceLoop.Mode.TUNE) voiceLoop.stop()
             if (wakeEnabled && !hardwareMuted && a.foreground && !inCall && !busy && !listening) {
                 voiceLoop.suppress(700L)
                 voiceLoop.startWake()
-            } else if (voiceLoop.mode == VoiceLoop.Mode.TUNE) voiceLoop.stop()
+            }
             updateDimmer()
         }
         d.show()
