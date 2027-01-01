@@ -43,6 +43,12 @@ internal class VoiceLoop(private val context: Context) {
     @Volatile var recording = false
         private set
     @Volatile private var suppressUntilMs: Long = 0L
+    private var familySetup = false
+
+    @Synchronized fun familySetup(active: Boolean) {
+        familySetup = active
+        if (active) stop()
+    }
 
     // Endpoint state for LISTEN mode
     @Volatile private var listenDeadlineMs: Long = 0L
@@ -55,7 +61,7 @@ internal class VoiceLoop(private val context: Context) {
 
     @Synchronized fun startWake() {
         if (mode == Mode.LISTEN) listenRequestSeq++
-        if (!wakeEnabled || WakeService.blocked(context)) {
+        if (familySetup || !wakeEnabled || WakeService.blocked(context)) {
             stop()
             return
         }
@@ -162,14 +168,14 @@ internal class VoiceLoop(private val context: Context) {
                     var pwr = 0.0
                     for (s in frame) { val v = s / 32768.0; pwr += v * v }
                     val lvl = sqrt(pwr / frame.size).toFloat()
-                    val sc = wake.feed(if (tuneFrames < 150) frame else ShortArray(WakeDetector.FRAME), threshold)
+                    val sc = wake.feedStandard(if (tuneFrames < 150) frame else ShortArray(WakeDetector.FRAME), threshold)
                     val scoreVal = if (sc.isFinite()) sc.toFloat() else null
                     ui.post { if (gen.get() == epoch) listener?.onTuneFrame(lvl, scoreVal) }
                     tuneFrames++
                     if (tuneFrames == 150) {
                         val silence = ShortArray(WakeDetector.FRAME)
                         for (k in 0 until 32) {
-                            val tailSc = wake.feed(silence, threshold)
+                            val tailSc = wake.feedStandard(silence, threshold)
                             if (tailSc.isFinite()) {
                                 val f = tailSc.toFloat()
                                 ui.post { if (gen.get() == epoch) listener?.onTuneFrame(0f, f) }
@@ -178,7 +184,7 @@ internal class VoiceLoop(private val context: Context) {
                     }
                     // Allow a trailing local name match to finish while draining the mic.
                     if (tuneFrames >= 150 && (!wake.decoding || tuneFrames >= 260)) {
-                        val tail = wake.feed(ShortArray(WakeDetector.FRAME), threshold)
+                        val tail = wake.feedStandard(ShortArray(WakeDetector.FRAME), threshold)
                         if (tail.isFinite()) ui.post { if (gen.get() == epoch) listener?.onTuneFrame(0f, tail.toFloat()) }
                         wake.reset()
                         finishMode(epoch, Mode.TUNE)
@@ -260,8 +266,8 @@ internal class VoiceLoop(private val context: Context) {
                 runCatching { audio.release() }
             }
             if (audio != null) recording = false
-            stream?.close()
             lease?.close()
+            stream?.close()
             // Ignore a retired worker, including one that was waiting for RTC to release the mic.
             ui.post {
                 if (gen.get() != epoch) return@post

@@ -38,19 +38,31 @@ internal class Live2DView(context: Context) : GLSurfaceView(context) {
     // Pace GL work on display ticks. Skip missed ticks instead of rendering a backlog.
     private val clock = Choreographer.getInstance()
     var coveredByVideo = false
+        set(value) {
+            if (field == value) return
+            field = value
+            updateFrameClock()
+        }
+    var coveredByStandby = false
+        set(value) {
+            if (field == value) return
+            field = value
+            updateFrameClock()
+        }
     private var running = false
+    private val shouldRender get() = running && !coveredByVideo && !coveredByStandby
     private var lastRequestNs = 0L
     @Volatile private var motionUntilNs = 0L
     private val frame = object : Choreographer.FrameCallback {
         override fun doFrame(now: Long) {
-            if (!running) return
+            if (!shouldRender) return
             val fps = when {
                 throttleAsr -> 15
                 now < motionUntilNs -> 60
                 else -> 30
             }
             // Match panels slightly above 60 Hz without slipping to every third refresh.
-            if (!coveredByVideo && now - lastRequestNs >= 940_000_000L / fps) {
+            if (now - lastRequestNs >= 940_000_000L / fps) {
                 lastRequestNs = now
                 requestRender()
             }
@@ -58,18 +70,24 @@ internal class Live2DView(context: Context) : GLSurfaceView(context) {
         }
     }
 
-    override fun onResume() {
-        super.onResume()
-        if (!running) {
-            running = true
+    // Keep the GL context, but stop display callbacks while either overlay covers the model.
+    private fun updateFrameClock() {
+        clock.removeFrameCallback(frame)
+        if (shouldRender) {
             lastRequestNs = 0L
             clock.postFrameCallback(frame)
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        running = true
+        updateFrameClock()
+    }
+
     override fun onPause() {
         running = false
-        clock.removeFrameCallback(frame)
+        updateFrameClock()
         super.onPause()
     }
 

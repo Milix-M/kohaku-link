@@ -93,11 +93,10 @@ internal class MultiWake(context: Context) : WakeStream {
         }
     }
     private val app = context.applicationContext
+    private val family = FamilyWake.detector(app)
     private val legacy = WakeModels.load(app)
     private val muse = WakeModels.load(app, "wake-muse.json")
     private var native = runCatching { WakeWordDetector() }.getOrNull()
-    private val up = ShortArray(480)
-    private var previous = 0
     private var dirty = false
     private var candidate: FloatArray? = null
     @Volatile private var epoch = 0
@@ -117,7 +116,7 @@ internal class MultiWake(context: Context) : WakeStream {
         dirty = false
         epoch++
         result = -1
-        previous = 0
+        family?.reset()
         candidate = null
         legacy.reset()
         runCatching { native?.reset() }
@@ -125,6 +124,7 @@ internal class MultiWake(context: Context) : WakeStream {
 
     override fun close() {
         reset()
+        family?.close()
         native?.close()
         native = null
     }
@@ -136,17 +136,7 @@ internal class MultiWake(context: Context) : WakeStream {
                 runner.resetWithThreshold((0.96 + (threshold-1)*0.004).coerceIn(.94,.99).toFloat())
                 configured = threshold
             }
-            // Phase-continuous linear interpolation from 16 kHz to the SDK's 24 kHz input.
-            var p = 0
-            for (i in frame.indices step 2) {
-                val a = frame[i].toInt()
-                val b = frame[i+1].toInt()
-                up[p++] = ((previous+2*a)/3).toShort()
-                up[p++] = ((2*a+b)/3).toShort()
-                up[p++] = b.toShort()
-                previous = b
-            }
-            return runner.feed24k(up)
+            return runner.feed16k(frame, frame.size)
         } catch (_: Exception) {
             runner.close()
             native = null
@@ -156,6 +146,15 @@ internal class MultiWake(context: Context) : WakeStream {
     }
 
     override fun feed(frame: ShortArray, threshold: Double): Double {
+        val custom = family ?: return feedStandard(frame, threshold)
+        dirty = true
+        if (!custom.detect(frame)) return Double.NEGATIVE_INFINITY
+        lastHit = "custom"
+        lastHitMs = SystemClock.elapsedRealtime()
+        return threshold + 1.0
+    }
+
+    fun feedStandard(frame: ShortArray, threshold: Double): Double {
         dirty = true
         fun hit(kind: String): Double {
             lastHit = kind

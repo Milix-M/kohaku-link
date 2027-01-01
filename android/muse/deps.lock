@@ -13,7 +13,13 @@ tool org.jetbrains.kotlin:kotlin-daemon-embeddable:2.4.21 7b3ef24674e5bcffcadfc4
 tool org.jetbrains.kotlin:kotlin-reflect:1.6.10 3277ac102ae17aad10a55abec75ff5696c8d109790396434b496e75087854203
 tool org.jetbrains.kotlin:kotlin-script-runtime:2.4.21 a658cf5902a1525a06c264a5e42b437e97a6679ddeef8ca641246f270cf6a013
 tool org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.8.0 9860906a1937490bf5f3b06d2f0e10ef451e65b95b269f22daf68a3d1f5065c5
-aar core.aar 82893e621adb889acd5fcf73a8ceb5d70978c8dcb538f75c500b78a1cbdfab35
-aar media-rtc.aar 9fba05771c04715914e52c48ccf50d5a917b2312f7cb14f2cfc04f550833d3fa
+aar com.github.nuitsjp.muse-gadget-android:core:v0.5.0 e5158182519263261bc5a6be9c156d0fdbc001578ef4d97f92d166118d348066
+aar com.github.nuitsjp.muse-gadget-android:media-rtc:v0.5.0 250809c0ba59b704fea1127d4ac91b64c759bd8ce8d384bc3b58333397f0e1b9
 dex com.android.tools:r8:9.6.3 1b6a1ae2e088c7821256c71e1e5df7b0d0b1e4ed397bede779bfe116754895ac
-aar wakeword.aar 5a9d286972cdcfe14b7e484d9d681121ada6bbce79195372e60186f4df6c5156
+aar com.github.nuitsjp.muse-gadget-android:wakeword:v0.5.0 32781e0273876bb2e6bdf8d28d61068296b532214d7006adf4bd74d1be1ad9da
+aar com.github.nuitsjp:echo-muse-custom-wake:v0.2.0 16ab4079cb734162ed6009d46a6b10958443e0d62251fce20d2ea2a78ee17853
+aar com.microsoft.onnxruntime:onnxruntime-android:1.24.3 67397e4a970e75617f765d2015ceaf911917e1d822276cfb5792744e8085cbce
+wake https://github.com/dscripka/openWakeWord/releases/download/v0.5.1/melspectrogram.onnx ba2b0e0f8b7b875369a2c89cb13360ff53bac436f2895cced9f479fa65eb176f
+wake https://github.com/dscripka/openWakeWord/releases/download/v0.5.1/embedding_model.onnx 70d164290c1d095d1d4ee149bc5e00543250a7316b59f31d056cff7bd3075c1f
+wake https://raw.githubusercontent.com/microsoft/onnxruntime/v1.24.3/LICENSE 2f07c72751aed99790b8a4869cf2311df85a860b22ded05fa22803587a48922c
+wake https://raw.githubusercontent.com/microsoft/onnxruntime/v1.24.3/ThirdPartyNotices.txt 0e07b95f3a8d6230037707c5c4a2b554d12c4cb67369669ac255635528ffcee2

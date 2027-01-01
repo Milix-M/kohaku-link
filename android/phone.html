@@ -25,6 +25,7 @@ header{font-size:12px;font-weight:700;letter-spacing:.16em;color:#ffcfd5}
 .row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid #ffffff14}
 .row:first-of-type{border-top:0;padding-top:2px}
 #wakeReading{width:45%;min-width:0}
+#museCallMinutes{width:5em;font-size:16px;text-align:right;font-variant-numeric:tabular-nums}
 .row label{margin:0;font-weight:600;flex:1}
 .field{margin:10px 0 4px}
 .field label{display:block;font-weight:600;margin:0 0 4px}
@@ -92,7 +93,7 @@ canvas{width:100%;display:block;border-radius:8px;image-rendering:pixelated}
   <div class="row"><label for="museVoice">音声認識</label>
    <select id="museVoice"><option value="true">Muse 音声送信</option><option value="false">端末内文字化</option></select></div>
   <div class="row"><label for="museCallMinutes">通話時間の上限</label>
-   <select id="museCallMinutes"><option value="5">5分</option><option value="15">15分</option><option value="30">30分</option><option value="60">60分</option></select></div>
+   <input type="number" id="museCallMinutes" inputmode="numeric" min="1" max="60" step="1">分</div>
   <div class="row" id="chatRow" hidden><label for="chatName">会話先</label><select id="chatName"></select></div>
   <div class="row"><label for="videoDefault">通常の通話をビデオにする</label><input type="checkbox" id="videoDefault"></div>
   <div class="row"><label for="museDirectCall">呼びかけで即リアルタイム通話</label><input type="checkbox" id="museDirectCall"></div>
@@ -123,7 +124,7 @@ canvas{width:100%;display:block;border-radius:8px;image-rendering:pixelated}
   <h2>呼びかけ・会話</h2>
   <div class="row"><label for="wakeEnabled">呼びかけ</label><input type="checkbox" id="wakeEnabled"></div>
   <div class="row"><label for="wakeReading">キャラクター名の読み</label><input type="text" maxlength="32" id="wakeReading" placeholder="自動"></div>
-  <div class="row"><label for="wakePreset">呼びかけ感度</label>
+  <div class="row"><label for="wakePreset">標準の呼びかけ感度</label>
    <select id="wakePreset"><option value="1">標準 (1.0)</option><option value="6">慎重 (6.0)</option><option value="-1">反応しやすい (-1.0)</option><option value="custom">詳細指定</option></select></div>
   <div class="sliderRow" id="wakeCustomRow">
    <div class="sliderHead"><label for="wakeThreshold">検知ライン（低いほど反応しやすい）</label><span class="sliderVal" id="wakeThresholdVal">1.00</span></div>
@@ -145,13 +146,8 @@ canvas{width:100%;display:block;border-radius:8px;image-rendering:pixelated}
 <!-- Tab: Screen & Live2D -->
 <section class="pane" id="pane-screen">
  <div class="card">
-  <h2>明るさ・表示</h2>
-  <div class="sliderRow">
-   <div class="sliderHead"><label for="brightness">明るさ</label><span class="sliderVal" id="brightnessVal">50%</span></div>
-   <input type="range" id="brightness" min="0" max="100" step="1" value="50">
-  </div>
-  <div class="row"><label for="brightnessMode">調光</label><select id="brightnessMode"><option value="system">Android に従う</option><option value="auto">自動（照度）</option><option value="manual">固定</option></select></div>
-  <div class="row"><label for="quietEnabled">おやすみモード（夜間減光）</label><input type="checkbox" id="quietEnabled"></div>
+  <h2>表示</h2>
+  <div class="row"><label for="quietEnabled">暗い部屋でおやすみモード</label><input type="checkbox" id="quietEnabled"></div>
   <div class="row"><label for="skyMode">空の色</label>
    <select id="skyMode"><option value="auto">時刻に合わせる</option><option value="day">青空</option><option value="sunset">夕暮れ</option><option value="night">星空</option></select></div>
   <div class="row"><label for="orientation">画面の向き</label>
@@ -161,6 +157,7 @@ canvas{width:100%;display:block;border-radius:8px;image-rendering:pixelated}
  <div class="card">
   <h2>カメラ・Live2D・画面保護</h2>
   <div class="row"><label for="cameraEnabled">カメラで動きを追う</label><input type="checkbox" id="cameraEnabled"></div>
+  <div class="row"><label for="greetingEnabled">席に戻ったときに挨拶</label><input type="checkbox" id="greetingEnabled"></div>
   <div class="row"><label for="burnInEnabled">焼き付き防止モーション</label><input type="checkbox" id="burnInEnabled"></div>
   <div class="row"><label for="aiAvatarEnabled">Muse で Live2D を操作</label><input type="checkbox" id="aiAvatarEnabled"></div>
  </div>
@@ -227,18 +224,18 @@ const DEFAULTS={
  museVoice:true,museCallMinutes:5,museDirectCall:true,videoDefault:false,museRemote:false,museNotify:false,
  voiceIndex:0,volume:50,gainDb:0,speakReplies:true,duck:true,cuesEnabled:true,
  wakeEnabled:true,wakeReading:"",wakeThreshold:1,listenLimitSec:9,edgeEnabled:true,followEnabled:false,followMinutes:0,followSilenceSec:15,
- brightness:50,brightnessMode:'system',quietEnabled:true,skyMode:'auto',orientation:'auto',
- cameraEnabled:true,burnInEnabled:true,aiAvatarEnabled:true,
+ quietEnabled:true,skyMode:'auto',orientation:'auto',
+ cameraEnabled:true,greetingEnabled:false,burnInEnabled:true,aiAvatarEnabled:true,
  wakeBoot:true,kioskMode:true,wakeBackground:false
 }
 const BASE=Object.assign({},DEFAULTS,INITIAL||{})
 const pc=BASE.pc||{suffix:'',ip:'',tcp:'',allow:false}
 const BOOL_KEYS=['museVoice','museDirectCall','videoDefault','museRemote','museNotify','speakReplies','duck','cuesEnabled',
- 'wakeEnabled','edgeEnabled','followEnabled','quietEnabled','cameraEnabled','burnInEnabled',
+ 'wakeEnabled','edgeEnabled','followEnabled','quietEnabled','cameraEnabled','greetingEnabled','burnInEnabled',
  'aiAvatarEnabled','wakeBoot','kioskMode','wakeBackground']
-const INT_KEYS=['museCallMinutes','voiceIndex','volume','gainDb','listenLimitSec','followMinutes','followSilenceSec','brightness']
+const INT_KEYS=['museCallMinutes','voiceIndex','volume','gainDb','listenLimitSec','followMinutes','followSilenceSec']
 const FLOAT_KEYS=['wakeThreshold']
-const STR_KEYS=['wakeReading','chatName','brightnessMode','skyMode','orientation']
+const STR_KEYS=['wakeReading','chatName','skyMode','orientation']
 const ALL_KEYS=[...BOOL_KEYS,...INT_KEYS,...FLOAT_KEYS,...STR_KEYS]
 if(Array.isArray(BASE.chatNames)&&BASE.chatNames.length>1){
  for(const name of BASE.chatNames){
@@ -291,7 +288,6 @@ function hydrate(){
  }
  el('museToken').value=''
  el('volumeVal').textContent=el('volume').value+'%'
- el('brightnessVal').textContent=el('brightness').value+'%'
  syncWakePreset(el('wakeThreshold').value)
  el('followSub').hidden=!el('followEnabled').checked
  if(BASE.musePaired){el('museBadge').textContent='連携済み';el('museBadge').hidden=false}
@@ -303,6 +299,7 @@ function readField(k){
  const node=el(k)
  if(k==='museVoice')return node.value==='true'
  if(BOOL_KEYS.includes(k))return !!node.checked
+ if(k==='museCallMinutes')return Number(node.value)
  if(INT_KEYS.includes(k))return parseInt(node.value,10)
  if(FLOAT_KEYS.includes(k))return Math.round(parseFloat(node.value)*4)/4
  return node.value.trim()
@@ -365,6 +362,8 @@ function collectPatch(){
  }
  for(const k of dirty){
   data[k]=k==='pc'?pcProposal():readField(k)
+  if(k==='museCallMinutes'&&(!Number.isInteger(data[k])||data[k]<1||data[k]>60))
+   throw Error('通話時間の上限は1〜60分の整数で入力してください。')
  }
  return data
 }
@@ -380,21 +379,12 @@ for(const k of ALL_KEYS){
  if(!node)continue
  const onChange=()=>{
   if(k==='volume')el('volumeVal').textContent=node.value+'%'
-  if(k==='brightness'){
-   el('brightnessVal').textContent=node.value+'%'
-   el('brightnessMode').value='manual';markDirty('brightnessMode')
-  }
-  if(k==='brightnessMode'&&node.value!=='manual'){
-   el('brightness').value=String(BASE.brightness)
-   el('brightnessVal').textContent=BASE.brightness+'%'
-   dirty.delete('brightness')
-  }
   if(k==='wakeThreshold')syncWakePreset(node.value)
   if(k==='followEnabled')el('followSub').hidden=!node.checked
   markDirty(k)
  }
  node.addEventListener('change',onChange)
- if(node.type==='range'||node.type==='text')node.addEventListener('input',onChange)
+ if(node.type==='range'||node.type==='text'||node.type==='number')node.addEventListener('input',onChange)
 }
 el('wakePreset').addEventListener('change',()=>{
  const p=el('wakePreset').value

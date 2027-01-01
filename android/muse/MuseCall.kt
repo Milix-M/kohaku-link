@@ -1,25 +1,92 @@
 package jp.kohaku.roomlink
 
+import android.content.res.AssetManager
+import android.os.SystemClock
 import jp.nuits.muse.audio.AndroidMic24kCapture
 import jp.nuits.muse.audio.AndroidPcm24kTrack
-import jp.nuits.muse.rtc.*
+import jp.nuits.muse.audio.PlaybackEchoGuard
+import jp.nuits.muse.audio.SoundPlayer
 import jp.nuits.muse.protocol.*
+import jp.nuits.muse.rtc.*
+import jp.nuits.muse.wakeword.WakeWordBacklogException
 import kotlinx.coroutines.*
-import org.json.JSONObject
-import java.util.TimeZone
 import java.io.IOException
+import java.util.TimeZone
 
-/** Voice calls use local TTS. Video calls play Muse audio synchronized with the remote video. */
-internal class MuseCall(private val scope: CoroutineScope,private val post:(JSONObject)->Unit) {
-    private val silence = CallSilenceTimer { if (!held()) emit("count",it.toString()) }
-    private val playback = CallPlayback { emit("say", it) }
+/** One call, from the user's activation through admission, playback and hangup. */
+internal class MuseCall(
+    private val scope: CoroutineScope,
+    private val assets: AssetManager,
+    private val sound: SoundPlayer,
+    private val micAllowed: () -> Boolean,
+    private val post: (String, String) -> Unit,
+) {
     @Volatile var generation = 0
         private set
-    @Volatile private var until=0L
-    @Volatile private var closed=false
-    @Volatile private var live:RealtimeCall?=null
-    var soundPlaying: () -> Boolean = { false }
-    private var remoteSpeaking = false
+    @Volatile private var closed = false
+    @Volatile private var live: RealtimeCall? = null
+    @Volatile private var captureUntil = Long.MAX_VALUE
+    @Volatile private var remoteSpeaking = false
+    private var capture: Job? = null
+    private val echo = PlaybackEchoGuard()
+    private val captions = mutableMapOf<String, String>()
+    private val completed = mutableSetOf<String>()
+    private val playback = CallPlayback { emit("say", it) }
+    private val caller = CallCaptions { recognize("userCaption", it) }
+    private val videoReply = CallCaptions { recognize("videoCaption", it) }
+    private val input = CallInput { caller.accept(it) }
+    private val silence = CallSilenceTimer(
+        isBusy = { playback.busy || echo.isActive(sound) || input.backlogBytes() > 2 * RealtimeVoiceCall.FRAME_BYTES },
+        onCountdown = { emit("count", it.toString()) }
+    )
+
+    private fun emit(what: String, text: String = "") {
+        if (!closed) post(what, text)
+    }
+
+    private fun recognize(what: String, samples: ShortArray) {
+        val epoch = generation
+        CaptionWorker.submit(assets, samples, { !closed && epoch == generation }) { emit(what, it) }
+    }
+
+    /** Never started by a prewarmed transport. A single owner reads and releases AudioRecord. */
+    fun buffer() {
+        check(capture == null)
+        capture = scope.launch {
+            try {
+                val lease = MicLease.acquire() ?: throw IOException("Microphone busy")
+                lease.use {
+                    ensureActive()
+                    if (closed || !micAllowed()) throw IOException("Microphone disabled")
+                    // Use the Echo's known rate. Probing the rate would open a throwaway
+                    // recording and discard the first part of the user's question.
+                    AndroidMic24kCapture(48000).use { mic ->
+                        while (isActive && !closed && SystemClock.elapsedRealtime() < captureUntil) {
+                            val frame = mic.nextCapturedFrame()
+                            val now = SystemClock.elapsedRealtime()
+                            if (closed || now >= captureUntil) break
+                            if (!micAllowed()) throw IOException("Microphone disabled")
+                            val pcm = frame.pcm24k
+                            if (pcm.isEmpty()) continue
+                            val start = (frame.captureEndElapsedMs ?: now) - pcm.size / 48
+                            val muted = playback.busy || remoteSpeaking ||
+                                echo.overlaps(sound, frame.earliestStartElapsedMs ?: start, now)
+                            if (muted) pcm.fill(0)
+                            input.deviceLatencyMs = mic.inputLatencyMs
+                            input.offer(pcm, start, if (muted) 1.0 else frame.autoGainScale)
+                        }
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                emit("captureError", if (e is WakeWordBacklogException)
+                    "接続待ちの録音が上限に達しました" else "マイクを確認してください")
+            } finally {
+                input.close()
+            }
+        }
+    }
 
     private fun videoEvent(e: VideoCallEvent) {
         when (e) {
@@ -27,147 +94,137 @@ internal class MuseCall(private val scope: CoroutineScope,private val post:(JSON
             is VideoCallEvent.VideoFrame -> Unit
             is VideoCallEvent.AudioLevel -> if (e.micRms == 0 && remoteSpeaking != e.speaking) {
                 remoteSpeaking = e.speaking
+                if (e.speaking) caller.finish() else {
+                    echo.suppressFor(300)
+                    videoReply.finish()
+                }
                 emit("videoSpeaking", e.speaking.toString())
             }
         }
     }
-    private val captureLock = Any()
-    private var mic: AndroidMic24kCapture? = null
-    private var lease: MicLease? = null
-    private var reading = false
-    private val captions=mutableMapOf<String,String>()
-    private val completed=mutableSetOf<String>()
-    private fun held()=playback.busy || soundPlaying() || System.nanoTime()<until
-    private fun emit(what:String,text:String="") {
-        if (!closed) post(JSONObject().put("event",what).put("text",text))
-    }
-    private fun deliver(id:String,words:String) {
-        val text=words.trim().take(4000)
+
+    private fun deliver(id: String, words: String) {
+        val text = words.trim().take(4000)
         if (text.isEmpty() || !completed.add(id)) return
-        if (completed.size>100) completed.remove(completed.first())
+        if (completed.size > 100) completed.remove(completed.first())
         silence.reply(text)
         playback.enqueue(text)
     }
-    @Synchronized private fun event(e:VoiceCallEvent) {
+
+    @Synchronized private fun event(e: VoiceCallEvent) {
         if (closed) return
-        when(e) {
+        when (e) {
             VoiceCallEvent.Ready -> emit("ready")
-            is VoiceCallEvent.WorkingChanged -> if(e.working)emit("thinking")
+            is VoiceCallEvent.WorkingChanged -> if (e.working) emit("thinking")
             is VoiceCallEvent.ResponseStarted -> {
-                val id=e.responseId.orEmpty()
-                completed.remove(id);captions[id]=""
+                val id = e.responseId.orEmpty()
+                completed.remove(id)
+                captions[id] = ""
             }
             is VoiceCallEvent.TranscriptDelta -> {
-                val id=e.responseId.orEmpty()
-                if(id in completed) return
-                val text=(captions[id].orEmpty()+e.text).take(4000)
-                captions[id]=text
-                emit("caption",text)
+                val id = e.responseId.orEmpty()
+                if (id in completed) return
+                val text = (captions[id].orEmpty() + e.text).take(4000)
+                captions[id] = text
+                emit("caption", text)
             }
             is VoiceCallEvent.TranscriptDone -> {
-                val id=e.responseId.orEmpty()
-                val prior=captions.remove(id)
-                deliver(id,e.text.ifBlank { prior.orEmpty() })
+                val id = e.responseId.orEmpty()
+                val prior = captions.remove(id)
+                deliver(id, e.text.ifBlank { prior.orEmpty() })
             }
             is VoiceCallEvent.ResponseDone -> {
-                val id=e.responseId.orEmpty()
-                val rest=captions.remove(id)
-                if (e.status==null || e.status=="completed") deliver(id,rest.orEmpty())
+                val id = e.responseId.orEmpty()
+                val rest = captions.remove(id)
+                if (e.status == null || e.status == "completed") deliver(id, rest.orEmpty())
             }
             else -> Unit
         }
     }
+
     fun played() {
-        until=System.nanoTime()+350_000_000L
+        echo.suppressFor(350)
         playback.complete()
     }
+
     @Synchronized fun interrupt() {
         completed.addAll(captions.keys)
         generation++
         captions.clear()
         playback.clear()
-        suppressCue(350)
+        caller.reset()
+        videoReply.reset()
+        input.interrupt(SystemClock.elapsedRealtime() + 350L)
         scope.launch { runCatching { live?.bargeIn() } }
     }
-    fun suppressCue(ms: Long) {
-        until = maxOf(until, System.nanoTime() + ms * 1_000_000L)
-    }
 
-    // Do not race AudioRecord.read or wait for the remote hangup on the UI thread.
-    private fun releaseMic() = synchronized(captureLock) {
-        if (!reading) {
-            try { mic?.close() } finally {
-                mic = null
-                lease?.close()
-                lease = null
-            }
-        }
+    fun armReadyCue() = input.armReadyCue(SystemClock.elapsedRealtime())
+
+    private fun stopCapture() {
+        input.close()
+        capture?.cancel()
     }
 
     fun end() {
         closed = true
         live?.requestHangup("user_hangup")
-        scope.launch { releaseMic() }
+        stopCapture()
+        caller.reset()
+        videoReply.reset()
+        playback.clear()
     }
 
-    private suspend fun readFrame(): ByteArray? {
-        synchronized(captureLock) {
-            if (closed) return null
-            reading = true
-        }
-        try {
-            if (mic == null) {
-                lease = MicLease.acquire() ?: throw IOException("Microphone busy")
-                if (closed) return null
-                mic = AndroidMic24kCapture(48000)
-            }
-            if (closed) return null
-            val reader = checkNotNull(mic)
-            val raw=reader.nextFrame()
-            if (closed) return null
-            if (held()) {
-                raw.fill(0)
-                // Pause the timer without resetting the longer wait after a question.
-                if (playback.busy || soundPlaying()) silence.expired(busy = true)
-            }
-            return raw
-        } finally {
-            synchronized(captureLock) {
-                reading = false
-                if (closed) releaseMic()
-            }
+    // Voice calls use the chosen local TTS speaker. Only video plays remote audio.
+    private val silentSink = object : VoicePcmSink {
+        override val queueCapacityBytes = RealtimeVoiceCall.FRAME_BYTES * 8
+        override val queuedBytes = 0
+        override fun writePcm(pcm: ByteArray) = 0
+        override fun flushPcm() = 0
+    }
+
+    private fun videoSink(track: VoicePcmSink) = object : VoicePcmSink by track {
+        override fun writePcm(pcm: ByteArray): Int {
+            val queued = track.writePcm(pcm)
+            videoReply.accept(pcm)
+            return queued
         }
     }
 
-    suspend fun run(standby: CallStandby, owner: String, vm:String,device:String,thread:String?,minutes:Int,
+    suspend fun run(standby: CallStandby, owner: String, vm: String, device: String, thread: String?, minutes: Int,
                     video: VideoH264Sink?, failedEnd: (String, ByteArray) -> Unit) {
         standby.use(owner, vm) { link ->
             if (closed) return@use
+            val timeout = minutes.coerceIn(1, 60) * 60.0
             val current: RealtimeCall = if (video != null) {
                 RealtimeVideoCall(link, device, video, threadId = thread, silenceTimer = silence,
-                    overallTimeoutSec = minutes * 60.0, onRemoteCleanupFailed = failedEnd, onEvent = ::videoEvent)
+                    overallTimeoutSec = timeout, overallGraceSec = DEFAULT_OVERALL_GRACE_SEC,
+                    onRemoteCleanupFailed = failedEnd, onEvent = ::videoEvent)
             } else {
-                RealtimeVoiceCall(link,device,silenceTimer=silence,threadId=thread,screen=true,
-                    halfDuplex=true,overallTimeoutSec=minutes*60.0,timezone=TimeZone.getDefault().id,onRemoteCleanupFailed=failedEnd,onEvent=::event)
+                RealtimeVoiceCall(link, device, silenceTimer = silence, threadId = thread, screen = true,
+                    halfDuplex = true, holdMicDuringReplyTurn = true, timezone = TimeZone.getDefault().id,
+                    overallTimeoutSec = timeout, overallGraceSec = DEFAULT_OVERALL_GRACE_SEC,
+                    onRemoteCleanupFailed = failedEnd, onEvent = ::event).apply {
+                    setTurnListener(object : VoiceTurnListener {
+                        override fun onInputCommitted(turn: VoiceTurn) = caller.finish()
+                    })
+                }
             }
             live = current
             if (closed) { live = null; return@use }
-            val sink=object:VoicePcmSink {
-                override val queueCapacityBytes=RealtimeVoiceCall.FRAME_BYTES*8
-                override val queuedBytes=0
-                override fun writePcm(pcm:ByteArray)=0
-                override fun flushPcm()=0
+            captureUntil = SystemClock.elapsedRealtime() + (timeout * 1000).toLong()
+            val reason = try {
+                if (video == null) current.run(input, silentSink)
+                else AndroidPcm24kTrack(48000).use { current.run(input, videoSink(it)) }
+            } finally {
+                live = null
+                stopCapture()
             }
-            // Drain the mic even during synthesis so delayed echo is never sent as the next turn.
-            val input=object:VoicePcmSource {
-                override val realtime=true
-                override suspend fun nextFrame(): ByteArray? = readFrame()
+            // The SDK observes its own stream, not the independent chibi-tts queue.
+            // Let local playback complete within the same grace ceiling, never a second grace.
+            if (reason == "overall_timeout" && video == null) {
+                val deadline = captureUntil + (DEFAULT_OVERALL_GRACE_SEC * 1000).toLong()
+                while (!closed && playback.busy && SystemClock.elapsedRealtime() < deadline) delay(40)
             }
-            try {
-                if (video == null) current.run(input, sink, true)
-                else AndroidPcm24kTrack(48000).use { current.run(input, it, true) }
-            }
-            finally { closed=true;live=null;releaseMic() }
         }
     }
 }

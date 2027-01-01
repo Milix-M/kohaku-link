@@ -107,7 +107,7 @@ jobs:
       - name: Check Android SDK
         run: |
           if [[ ! -f "$ANDROID_HOME/platforms/android-35/android.jar" || ! -x "$ANDROID_HOME/build-tools/35.0.0/aapt2" ]]; then
-            sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+            PATH="$PATH:$ANDROID_HOME/cmdline-tools/latest/bin" sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
           fi
       - run: bash scripts/verify-android.sh
 
@@ -134,7 +134,7 @@ jobs:
       - name: Prepare Rust, NDK r28b and QEMU
         run: |
           rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --target armv7-linux-androideabi --no-self-update
-          sdkmanager 'platforms;android-35' "ndk;$NDK_VERSION"
+          PATH="$PATH:$ANDROID_HOME/cmdline-tools/latest/bin" sdkmanager 'platforms;android-35' "ndk;$NDK_VERSION"
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends qemu-user
       - run: ANDROID_NDK_HOME="$ANDROID_HOME/ndk/$NDK_VERSION" bash scripts/verify-native.sh

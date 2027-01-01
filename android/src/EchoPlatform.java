@@ -1,9 +1,6 @@
 package jp.kohaku.roomlink;
 
 import android.Manifest;
-import android.animation.Animator;
-import android.animation.AnimatorListenerAdapter;
-import android.animation.ValueAnimator;
 import android.app.ActivityManager;
 import android.content.*;
 import android.hardware.*;
@@ -11,13 +8,10 @@ import android.media.*;
 import android.net.*;
 import android.os.*;
 import android.provider.Settings;
-import android.view.WindowManager;
-import android.view.animation.AccelerateDecelerateInterpolator;
 import org.json.JSONObject;
-import java.util.Calendar;
 import java.util.concurrent.*;
 
-/** Native platform controls: smooth auto-dimming, audio focus ducking, volume, brightness, status. */
+/** Audio controls, read-only device status and ambient light sensing. */
 final class EchoPlatform implements SensorEventListener {
  private final Main a;
  private final Handler ui = new Handler(Looper.getMainLooper());
@@ -30,12 +24,8 @@ final class EchoPlatform implements SensorEventListener {
  private AudioManager audio;
  private AudioFocusRequest focus;
  private boolean ducked, subscribed;
- private volatile boolean active, closed;
- private volatile int lux = -1;
- private volatile float override = -1f;
- private ValueAnimator dimmer;
- private float targetOverride = -1f;
- private int lastBand = -1, nextBand = -1;
+ private volatile boolean active;
+ private final AmbientLight ambient = new AmbientLight();
 
  EchoPlatform(Main activity) {
   a = activity;
@@ -68,9 +58,7 @@ final class EchoPlatform implements SensorEventListener {
  }
 
  void destroy() {
-  closed = true;
   active = false;
-  cancelDimmer();
   phone.stop();
   unduck();
   watchLight();
@@ -93,23 +81,6 @@ final class EchoPlatform implements SensorEventListener {
   });
  }
 
- String setBrightnessPercent(int pct) {
-  if (pct < 0 || pct > 100) return "0から100の間で指定してね。";
-  prefs.edit().putBoolean("dim", false).putInt("manualBrightness", pct).apply();
-  ui.post(this::watchLight);
-  return "画面の明るさを" + pct + "パーセントにしたよ。";
- }
-
- String brightnessMode() {
-  if (isAutoLight()) return "auto";
-  return prefs.contains("manualBrightness") ? "manual" : "system";
- }
-
- void setBrightnessMode(String mode) {
-  if ("manual".equals(mode)) setBrightnessPercent(displayBrightness());
-  else autoLight("auto".equals(mode));
- }
-
  int volumePercent(int value) {
   if (value < 0 || value > 100) return -1;
   try {
@@ -119,11 +90,6 @@ final class EchoPlatform implements SensorEventListener {
   } catch (RuntimeException e) {
    return -1;
   }
- }
-
- void autoLight(boolean enabled) {
-  prefs.edit().putBoolean("dim", enabled).remove("manualBrightness").apply();
-  ui.post(this::watchLight);
  }
 
  void audioOptions(int gain, boolean duck) {
@@ -140,102 +106,26 @@ final class EchoPlatform implements SensorEventListener {
   return prefs == null || prefs.getBoolean("duck", true);
  }
 
- boolean isAutoLight() {
-  return prefs != null && prefs.getBoolean("dim", false);
+ boolean isDarkRoom() {
+  return ambient.isDark(SystemClock.elapsedRealtime());
  }
-
- private void cancelDimmer() {
-  if (dimmer != null) { dimmer.cancel(); dimmer = null; }
- }
-
- private void applyWindowLevel(float value) {
-  if (closed) return;
-  WindowManager.LayoutParams lp = a.getWindow().getAttributes();
-  lp.screenBrightness = value;
-  a.getWindow().setAttributes(lp);
-  override = value;
- }
-
- private float systemLevel() {
-  return Math.max(0.02f, Math.min(1f, Settings.System.getInt(a.getContentResolver(), Settings.System.SCREEN_BRIGHTNESS, 128) / 255f));
- }
-
- private void windowLevel(float value) {
-  if (closed) return;
-  if (targetOverride == value && (dimmer != null || override == value)) return;
-  targetOverride = value;
-  cancelDimmer();
-  if (!active || value < 0f) { applyWindowLevel(value); return; }
-  float start = override >= 0f ? override : systemLevel();
-  float end = value;
-  if (Math.abs(end - start) < 0.01f) { applyWindowLevel(value); return; }
-  final float finalValue = value;
-  ValueAnimator anim = ValueAnimator.ofFloat(start, end);
-  anim.setDuration(end > start ? 1200L : 900L);
-  anim.setInterpolator(new AccelerateDecelerateInterpolator());
-  anim.addUpdateListener(v -> applyWindowLevel((Float) v.getAnimatedValue()));
-  anim.addListener(new AnimatorListenerAdapter() {
-   private boolean cancelled;
-   @Override public void onAnimationCancel(Animator animation) { cancelled = true; }
-   @Override public void onAnimationEnd(Animator animation) {
-    if (dimmer == animation) dimmer = null;
-    if (!cancelled && !closed) applyWindowLevel(finalValue);
-   }
-  });
-  dimmer = anim;
-  anim.start();
- }
-
- private final Runnable useTime = new Runnable() {
-  public void run() {
-   if (!active || !prefs.getBoolean("dim", false) || lux >= 0) return;
-   int hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
-   windowLevel(hour >= 23 || hour < 7 ? .075f : -1f);
-   ui.postDelayed(this, 60000);
-  }
- };
-
- private final Runnable adjust = () -> {
-  if (!active || nextBand < 0 || !prefs.getBoolean("dim", false)) return;
-  lastBand = nextBand;
-  windowLevel(new float[]{.045f, .16f, .43f, .72f, 1f}[lastBand]);
- };
 
  private void watchLight() {
-  boolean needed = active && prefs != null && prefs.getBoolean("dim", false);
-  if (needed && (subscribed || lux != -1)) return;
-  ui.removeCallbacks(useTime);
-  ui.removeCallbacks(adjust);
-  if (subscribed && sensors != null) sensors.unregisterListener(this);
-  subscribed = false;
-  lastBand = nextBand = lux = -1;
-  if (!needed) {
-   int pct = active ? prefs.getInt("manualBrightness", -1) : -1;
-   windowLevel(pct < 0 ? -1f : Math.max(1f / 255f, pct / 100f));
-   return;
-  }
-  if (light != null) {
+  if (!active) {
+   if (subscribed) sensors.unregisterListener(this);
+   subscribed = false;
+   ambient.reset();
+  } else if (!subscribed && light != null) {
    try { subscribed = sensors.registerListener(this, light, SensorManager.SENSOR_DELAY_NORMAL, ui); }
    catch (RuntimeException ignored) {}
   }
-  ui.postDelayed(useTime, subscribed ? 3500 : 0);
  }
 
  @Override public void onAccuracyChanged(Sensor sensor, int accuracy) {}
 
  @Override public void onSensorChanged(SensorEvent event) {
   if (!subscribed || event.sensor != light || !active || event.values.length == 0) return;
-  float x = event.values[0];
-  if (!Float.isFinite(x) || x < 0) return;
-  lux = Math.round(x);
-  int[] edges = {4, 24, 120, 450};
-  int band = lastBand < 0 ? 0 : lastBand;
-  while (band < 4 && x >= edges[band] * (lastBand < 0 ? 1 : 1.18f)) band++;
-  while (band > 0 && x < edges[band - 1] * .80f) band--;
-  if (band == nextBand) return;
-  nextBand = band;
-  ui.removeCallbacks(adjust);
-  if (lastBand != band) ui.postDelayed(adjust, lastBand < 0 ? 300 : band < lastBand ? 5000 : 1800);
+  ambient.observe(event.values[0], SystemClock.elapsedRealtime());
  }
 
  int volume() {
@@ -244,9 +134,6 @@ final class EchoPlatform implements SensorEventListener {
  }
 
  int displayBrightness() {
-  int manual = prefs.getInt("manualBrightness", -1);
-  if (manual >= 0) return manual;
-  if (isAutoLight() && override >= 0) return Math.round(override * 100);
   return Math.round(Settings.System.getInt(a.getContentResolver(), Settings.System.SCREEN_BRIGHTNESS, 128) * 100f / 255);
  }
 
@@ -262,9 +149,9 @@ final class EchoPlatform implements SensorEventListener {
    d.put("version", a.getPackageManager().getPackageInfo(a.getPackageName(), 0).versionName);
    d.put("network", cm != null && cm.getActiveNetwork() != null).put("local", true);
    d.put("microphone", a.has(Manifest.permission.RECORD_AUDIO) && !audio.isMicrophoneMute());
-   d.put("light", light != null).put("lux", lux)
+   d.put("light", light != null).put("lux", ambient.lux())
      .put("brightness", displayBrightness()).put("volume", volume());
-   d.put("dim", isAutoLight()).put("brightnessMode", brightnessMode());
+   d.put("darkRoom", isDarkRoom()).put("brightnessMode", "system");
    d.put("duck", isDuckEnabled()).put("gain", gainDb());
   } catch (Exception ignored) {}
   return d;

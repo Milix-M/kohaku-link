@@ -1,5 +1,11 @@
 Muse support in Kohaku Link
-muse-gadget-android v0.4.0 (MIT): see core/, media-rtc/ and wakeword/ for notices including libopus.
+muse-gadget-android v0.5.0 (MIT): see core/, media-rtc/ and wakeword/ for notices including libopus.
+echo-muse-custom-wake v0.2.0 (MIT): see ../echo-muse-custom-wake/LICENSE and THIRD_PARTY_NOTICES.md.
+ONNX Runtime Android 1.24.3 (MIT): see ../wake/onnxruntime-LICENSE and ../wake/onnxruntime-ThirdPartyNotices.txt.
+openWakeWord v0.5.1 feature extractors (melspectrogram.onnx, embedding_model.onnx), unmodified.
+David Scripka and contributors, https://github.com/dscripka/openWakeWord/releases/tag/v0.5.1
+See https://creativecommons.org/licenses/by-nc-sa/4.0/ and https://github.com/dscripka/openWakeWord/issues/348
+before redistributing an APK containing these files.
 Bouncy Castle: see bcprov-jdk18on-1.87-LICENSE.md.
 Kotlin, kotlinx.coroutines & annotations (JetBrains), OkHttp & Okio (Square),
 Gson and Error Prone annotations (Google): Apache License 2.0, see core/Apache-2.0.txt.

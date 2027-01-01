@@ -69,9 +69,6 @@ internal object KohakuPolicy {
     sealed class LocalAction {
         data class SetVolume(val percent: Int) : LocalAction()
         data class DeltaVolume(val delta: Int) : LocalAction()
-        data class SetBrightness(val percent: Int) : LocalAction()
-        data class DeltaBrightness(val delta: Int) : LocalAction()
-        data class AutoLight(val enabled: Boolean) : LocalAction()
         object Time : LocalAction()
         object Volume : LocalAction()
         object Brightness : LocalAction()
@@ -91,17 +88,16 @@ internal object KohakuPolicy {
             .replace(Regex("^ボリュウム"), "ボリューム")
             .replace(Regex("ぱーせんと|パーセント|パーセントー"), "%")
         if (Regex("^(?:今)?何時|今の時間|時刻").containsMatchIn(text)) return LocalAction.Time
-        if (Regex("^(?:画面の?)?(?:自動調光|明るさの?自動調整)(?:を)?(?:オン|有効|つけて|付けて)(?:にして)?$").matches(text) ||
-            Regex("^(?:画面の?)?明るさを?自動にして$").matches(text)) return LocalAction.AutoLight(true)
-        if (Regex("^(?:画面の?)?(?:自動調光|明るさの?自動調整)(?:を)?(?:オフ|無効|切って|止めて)(?:にして)?$").matches(text)) return LocalAction.AutoLight(false)
         if (Regex("^(?:今の?)?(?:本体|端末|こはく|システム)(?:の)?(?:調子|状態|ステータス|稼働状況)(?:は|を?教えて|どう|はどう|を?確認)?$").matches(text)) return LocalAction.Health
         if (Regex("^(?:今の?)?(?:マイク|呼びかけ)(?:の状態|は|使える|は使える|はオン|はオフ|聞こえる|は聞こえる|の状態は|の状態を教えて)$").matches(text)) return LocalAction.Mic
         if (Regex("^(?:今の?)?(?:メモリ|メモリー)(?:の空き|残り|の残り|は|の空きは|はあとどれくらい)?$").matches(text)) return LocalAction.Ram
         if (Regex("^(?:今の?)?(?:ネット|インターネット|Wi-Fi|ワイファイ)(?:の状態|は|に?つながってる|に?繋がってる|は使える|はつながってる)$").matches(text)) return LocalAction.Network
         if (Regex("^(?:今の?)?(?:画面の?)?明るさ(?:は|を教えて|は何%|は何パーセント)?$").matches(text)) return LocalAction.Brightness
         if (Regex("^(?:今の?)?(?:音量|ボリューム)(?:は|を教えて|は何%|は何パーセント)?$").matches(text)) return LocalAction.Volume
-        if (Regex("^(?:画面|明るさ)(?:を)?(?:もう)?(?:少し)?(明るく|暗く)(?:して)?$").matches(text)) {
-            return LocalAction.DeltaBrightness(if (text.contains("暗く")) -15 else 15)
+        if (Regex("^(?:画面の?)?(?:自動調光|明るさの?自動調整)を?(?:オン|有効|つけて|付けて|オフ|無効|切って|止めて)(?:にして)?$").matches(text) ||
+            Regex("^(?:画面の?)?明るさを?自動にして$").matches(text) ||
+            Regex("^(?:画面|明るさ)を?(?:もう)?(?:少し)?(?:明るく|暗く)(?:して)?$").matches(text)) {
+            return brightnessSettings
         }
         if (Regex("^(?:音|音量|ボリューム)(?:を)?(?:もう)?(?:少し)?(小さく|大きく|上げて|下げて)(?:して)?$").matches(text)) {
             return LocalAction.DeltaVolume(if (Regex("小さく|下げて").containsMatchIn(text)) -10 else 10)
@@ -110,12 +106,14 @@ internal object KohakuPolicy {
             .matchEntire(text)
         if (m == null) {
             if (Regex("^([\\d一二三四五六七八九十百零]+)%(?:に|にして|にする|に設定して|に変更して|にセットして)$").matches(text)) {
-                return LocalAction.Invalid("音量か明るさを最初に言って、もう一度お願い。")
+                return LocalAction.Invalid("音量を変えるときは、最初に音量と言ってね。")
             }
             return null
         }
         val n = parseJpNumber(m.groupValues[2])
         if (n == null || n !in 0..100) return LocalAction.Invalid("0から100の間で指定してね。")
-        return if (Regex("音|ボリューム").containsMatchIn(m.groupValues[1])) LocalAction.SetVolume(n) else LocalAction.SetBrightness(n)
+        return if (Regex("音|ボリューム").containsMatchIn(m.groupValues[1])) LocalAction.SetVolume(n) else brightnessSettings
     }
+
+    private val brightnessSettings = LocalAction.Invalid("画面の明るさはAndroidの設定で変えてね。")
 }
