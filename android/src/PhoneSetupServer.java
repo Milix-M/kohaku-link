@@ -18,6 +18,7 @@ final class PhoneSetupServer implements Closeable {
  private static final int CLIENTS=6, MAX_PAYLOAD=4096, IV=12, TAG=16;
  private static final byte[] EMPTY=new byte[0];
  private final ServerSocket server;
+ private final Thread acceptThread;
  private final Listener listener;
  private final String authority,path;
  private final SecretKeySpec key;
@@ -35,7 +36,7 @@ final class PhoneSetupServer implements Closeable {
   s.clock.setRemoveOnCancelPolicy(true);
   s.clock.setExecuteExistingDelayedTasksAfterShutdownPolicy(false);
   s.clock.schedule(s::expire,lifetimeSeconds,TimeUnit.SECONDS);
-  new Thread(s::accept,"Kohaku-phone").start();
+  s.acceptThread.start();
   return s;
  }
  private PhoneSetupServer(Inet4Address address,byte[] page,int seconds,Listener listener)throws IOException{
@@ -45,6 +46,7 @@ final class PhoneSetupServer implements Closeable {
   key=new SecretKeySpec(secret,"AES");
   path="/"+encode(id);
   server=new ServerSocket(0,CLIENTS,address);
+  acceptThread=new Thread(this::accept,"Kohaku-phone");
   authority=address.getHostAddress()+":"+server.getLocalPort();
   deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(seconds);
  }
@@ -52,6 +54,11 @@ final class PhoneSetupServer implements Closeable {
  // The fragment stays in the scanner's browser. The HTTP request includes only the path.
  String url(){return "http://"+authority+path+"#"+encode(key.getEncoded());}
 
+ // Never join from close() or under the server lock: accept() may need it to exit.
+ boolean awaitListenerClosed(long timeoutMillis)throws InterruptedException{
+  acceptThread.join(timeoutMillis);
+  return !acceptThread.isAlive();
+ }
  private void accept(){
   try{while(true)dispatch(server.accept());}
   catch(IOException e){expire();}
