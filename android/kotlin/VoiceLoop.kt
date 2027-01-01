@@ -138,6 +138,7 @@ internal class VoiceLoop(private val context: Context) {
             var epActive = false
             var epLoud = 0
             var epQuiet = 0
+            var longestPause = 0
             var epCount = 0
             val epAudio = ArrayList<ShortArray>(420)
             var lastSecReported = -1
@@ -147,6 +148,7 @@ internal class VoiceLoop(private val context: Context) {
                 epActive = false
                 epLoud = 0
                 epQuiet = 0
+                longestPause = 0
                 epCount = 0
                 epAudio.clear()
                 lastSecReported = -1
@@ -234,7 +236,10 @@ internal class VoiceLoop(private val context: Context) {
                             ui.post { if (gen.get() == epoch && seq == listenRequestSeq) listener?.onListenEnded("待機に戻りました") }
                         }
                     } else {
-                        if (above) epLoud++
+                        if (above) {
+                            epLoud++
+                            longestPause = maxOf(longestPause, epQuiet)
+                        }
                         epQuiet = if (above) 0 else epQuiet + 1
                         val speechFrames = epAudio.size - epQuiet
                         if (speechFrames * WakeDetector.FRAME > 16000 * 8) {
@@ -243,7 +248,7 @@ internal class VoiceLoop(private val context: Context) {
                             ui.post { if (gen.get() == epoch && seq == listenRequestSeq) listener?.onListenEnded("8秒以内で話してね。") }
                             continue
                         }
-                        if (epQuiet >= 46 || epAudio.size >= 400) {
+                        if (epQuiet >= KohakuPolicy.endpointFrames(epLoud, longestPause) || epAudio.size >= 400) {
                             val ready = epLoud >= 7
                             val trimFrames = maxOf(0, epAudio.size - maxOf(0, epQuiet - 6))
                             val pcm = if (ready && trimFrames > 0) prepareUtterance(epAudio, trimFrames) else null

@@ -116,7 +116,7 @@ final class PhoneSetup {
   }
  }
 
- enum Focus { DEFAULT, MUSE, PC }
+ enum Focus { DEFAULT, MUSE, PC, HOME }
 
  void open(Focus focus) {
   ui.post(() -> {
@@ -142,7 +142,7 @@ final class PhoneSetup {
      ui.post(() -> {
       if (id != generation || !visible()) { next.close(); return; }
       server = next;
-      String targetUrl = next.url() + (focus == Focus.MUSE ? ".muse" : focus == Focus.PC ? ".pc" : "");
+      String targetUrl = next.url() + (focus == Focus.MUSE ? ".muse" : focus == Focus.PC ? ".pc" : focus == Focus.HOME ? ".home" : "");
       if (listener != null) listener.onQrReady(targetUrl);
      });
     } catch (Exception e) {

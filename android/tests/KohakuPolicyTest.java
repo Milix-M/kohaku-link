@@ -54,6 +54,22 @@ public final class KohakuPolicyTest {
 
         check(policy.sentences("  **_#  ").isEmpty());
         check(policy.sentences("**案内** https://example.org/path").equals(List.of("案内 リンク")));
+        check(policy.endpointFrames(17, 0) * 20 == 920);
+        check(policy.endpointFrames(18, 17) * 20 == 600);
+        check(policy.endpointFrames(100, 18) * 20 == 920);
+        check(policy.sentences("今日の予定は、午後から会議が一件あります。").equals(
+                List.of("今日の予定は、","午後から会議が一件あります。")));
+        check(policy.sentences("今日の合計は123,456円です。").size() == 1);
+        check(policy.firstPhrase("おはよう") == null);
+        check(policy.firstPhrase("料金は123,456円") == null);
+        check(policy.firstPhrase("詳しくは https://example.org/item?q=1") == null);
+        check(policy.firstPhrase("**今朝の予定は**、次の").equals("今朝の予定は、"));
+        check(policy.firstPhrase("おはよう！次の話").equals("おはよう！"));
+        check(policy.remainingSpeech("おはよう！", "おはよう！").isEmpty());
+        check(policy.remainingSpeech("おはよう！", "おはよう。次です。").equals(List.of("次です。")));
+        check(policy.remainingSpeech("今朝の予定は、", "**今朝の予定は**、朝食と読書。").equals(List.of("朝食と読書。")));
+        check(policy.remainingSpeech("午前です。", "午後です。").equals(List.of("午後です。")));
+        check(policy.remainingSpeech("こんにちは。", "こんにちは。会場は https://example.org/map").equals(List.of("会場は リンク")));
         // A supplementary ideograph straddles the first UTF-16 boundary.
         String text = "あ".repeat(27) + "\uD842\uDFB7" + "い".repeat(51);
         List<String> pieces = policy.sentences(text);

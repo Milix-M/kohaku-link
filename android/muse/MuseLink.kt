@@ -63,6 +63,7 @@ internal class MuseLink(private val a: Main) {
     private var backingOff = false
     private var unreachable = false
     @Volatile private var request: Job? = null
+    @Volatile private var widgetRequest: Job? = null
     private data class WaitingCall(val audio: MuseCall, val owner: String, val vm: String?, val thread: String?)
     private var waiting: WaitingCall? = null
     private var call: MuseCall? = null
@@ -84,7 +85,7 @@ internal class MuseLink(private val a: Main) {
     fun stopSound() = sound.interrupt()
     private fun soundFor(owner: GadgetService, link: LinkSession) = object : SoundPlayer by sound {
         private fun checkAccess() {
-            if (!active || service !== owner || owner.session !== link ||
+            if (!active || widgetRequest != null || service !== owner || owner.session !== link ||
                 !KohakuSkills.allowed("sound.play", isBusy(), prefs.getBoolean("remote", false), false))
                 throw CommandFailure("permission_required", "Enable remote control or open a conversation")
             if (WakeService.muted(a)) throw CommandFailure("muted", "Muted")
@@ -105,6 +106,13 @@ internal class MuseLink(private val a: Main) {
     private fun bluetooth() = Build.VERSION.SDK_INT < 31 || permissions.all(a::has)
     private fun paired() = runCatching { store.loadPairing() }.getOrNull()
 
+    // Call activation needs neither a Bluetooth probe nor a second token read.
+    val isConnected get() = service?.session != null && vm != null
+    val canRefreshWidget get() = active && !destroyed && isConnected && request == null &&
+        waiting == null && call == null && !creatingChat && pairing == null && !endingCall() && !soundPlaying
+    val directCall get() = prefs.getBoolean("directCall", true)
+    val callMinutes get() = prefs.getInt("callMinutes", 5).coerceIn(1, 60)
+
     fun currentState(): State {
         val isPaired = paired() != null
         val adapter = runCatching {
@@ -118,14 +126,14 @@ internal class MuseLink(private val a: Main) {
             ble = ble,
             bleName = bleName,
             status = status,
-            connected = service?.session != null && vm != null,
+            connected = isConnected,
             unreachable = unreachable,
             voice = prefs.getBoolean("voice", true),
-            directCall = prefs.getBoolean("directCall", true),
+            directCall = directCall,
             remote = prefs.getBoolean("remote", false),
             notify = prefs.getBoolean("notify", false),
             chatName = selectedChat(),
-            callMinutes = prefs.getInt("callMinutes", 5).coerceIn(1, 60)
+            callMinutes = callMinutes
         )
     }
 
@@ -465,7 +473,7 @@ internal class MuseLink(private val a: Main) {
                 .putBoolean("voice", true)
                 .putBoolean("directCall", true)
                 .remove("thread").remove("sideThread").remove("chatBook")
-                .remove("character").remove("pendingEnd")
+                .remove("character").remove("pendingEnd").remove("homeCards").remove("homeAuto")
                 .putInt("number", 1)
                 .putBoolean("remote", false)
                 .putBoolean("notify", false)
@@ -590,6 +598,8 @@ internal class MuseLink(private val a: Main) {
     }
 
     private suspend fun invokeSkill(owner: GadgetService, name: String, args: JSONObject): JSONObject = withContext(Dispatchers.Main.immediate) {
+        // A widget refresh never authorizes a command, even when remote control is enabled.
+        if (widgetRequest != null) throw CommandFailure("busy", "Widget refresh is read-only")
         val diagnostics = (name == "health" || name == "status") && prefs.getBoolean("remote", false)
         val allowed = service === owner && owner.session != null && (active || diagnostics) && !destroyed &&
             KohakuSkills.allowed(
@@ -651,6 +661,16 @@ internal class MuseLink(private val a: Main) {
         call = null
         request?.cancel()
         request = null
+        widgetRequest = null
+    }
+
+    fun cancelWidgetRequest() {
+        val job = widgetRequest ?: return
+        if (request === job) {
+            request = null
+            job.cancel()
+        }
+        widgetRequest = null
     }
 
     fun maskReadyCue() = call?.armReadyCue() == true
@@ -663,7 +683,7 @@ internal class MuseLink(private val a: Main) {
         call?.interrupt()
     }
 
-    fun ask(verb: String, text: String = "", mediaBase64: String = "", newConversation: Boolean = false, chatLabel: String = "", callback: (reply: String, error: String) -> Unit) {
+    fun ask(verb: String, text: String = "", mediaBase64: String = "", newConversation: Boolean = false, chatLabel: String = "", widget: Boolean = false, callback: (reply: String, error: String) -> Unit) {
         val session = service?.session
         val account = paired()
         val name = if (newConversation) try { newName(chatLabel) } catch (e: CommandFailure) {
@@ -679,7 +699,7 @@ internal class MuseLink(private val a: Main) {
             callback("", "前の依頼を処理中です")
             return
         }
-        request = scope.launch {
+        val job = scope.launch(start = CoroutineStart.LAZY) {
             val owner = coroutineContext.job
             var created = false
             var answer = ""
@@ -710,10 +730,14 @@ internal class MuseLink(private val a: Main) {
                         select(chats().apply { add(name, checkNotNull(thread)) }, name)
                     }
                     request = null
+                    widgetRequest = null
                     callback(aOut, pOut)
                 }
             }
         }
+        if (widget) widgetRequest = job
+        request = job
+        job.start()
     }
 
     /** Called only after an explicit wake or call action, never for a standby prewarm. */
@@ -738,6 +762,7 @@ internal class MuseLink(private val a: Main) {
                     Log.i("KohakuMuse", if (isVideo) "Video ready" else "Voice ready")
                 }
                 listener?.onCallEvent(what, text)
+                if (what == "sayCancel") audio.cancelledSpeech()
             }
         }
         waiting = WaitingCall(audio, owner, vm, prefs.getString("sideThread", null))
@@ -745,7 +770,7 @@ internal class MuseLink(private val a: Main) {
         return true
     }
 
-    fun startCall(minutes: Int = currentState().callMinutes, video: VideoH264Sink? = null, oneTimeThread: String? = null, onEnded: (error: String) -> Unit) {
+    fun startCall(minutes: Int = callMinutes, video: VideoH264Sink? = null, oneTimeThread: String? = null, onEnded: (error: String) -> Unit) {
         val pending = waiting
         waiting = null
         fun reject(message: String) {

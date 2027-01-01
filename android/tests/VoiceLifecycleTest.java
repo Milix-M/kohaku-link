@@ -6,6 +6,7 @@ import kotlin.Unit;
 import jp.nuits.muse.protocol.ChatReceipt;
 import jp.nuits.muse.protocol.ChatResult;
 import jp.nuits.muse.protocol.ChatSendState;
+import jp.nuits.muse.protocol.VoiceCallEvent.*;
 
 public final class VoiceLifecycleTest {
     private static void check(boolean value) {
@@ -20,24 +21,8 @@ public final class VoiceLifecycleTest {
     public static void main(String[] args) throws Exception {
         bufferedInput();
         localCaptions();
-        List<String> spoken = new ArrayList<>();
-        CallPlayback queue = new CallPlayback(text -> { spoken.add(text); return Unit.INSTANCE; });
-        queue.enqueue("A");
-        queue.enqueue("B");
-        check(queue.getBusy() && spoken.equals(Arrays.asList("A")));
-        queue.complete();
-        check(queue.getBusy() && spoken.equals(Arrays.asList("A", "B")));
-        queue.complete();
-        check(!queue.getBusy());
-        queue.enqueue("C");
-        queue.enqueue("discard");
-        queue.clear();
-        queue.complete();
-        check(!queue.getBusy());
-        queue.enqueue("D");
-        check(spoken.equals(Arrays.asList("A", "B", "C", "D")));
-        queue.complete();
-        check(!queue.getBusy());
+        streamingReply();
+        sequentialSpeech();
 
         // Simulate RTC releasing on a different worker while the foreground and service wait.
         ExecutorService io = Executors.newFixedThreadPool(2);
@@ -64,6 +49,119 @@ public final class VoiceLifecycleTest {
         check(!MuseLinkKt.confirmsSideChat("new", result("new", true, ChatSendState.UNKNOWN)));
         System.out.println("PASS: thread acknowledgement, rejection and mismatch");
         System.out.println("PASS: sequential speech, interrupt, exclusive mic handoff, duplicate release");
+    }
+
+    private static void sequentialSpeech() {
+        List<String> spoken = new ArrayList<>();
+        CallPlayback queue = new CallPlayback((event, text) -> {
+            check(event.equals("say"));
+            spoken.add(text);
+            return Unit.INSTANCE;
+        });
+        queue.event(new TranscriptDone("1", "A"));
+        queue.event(new TranscriptDone("2", "B"));
+        check(queue.getBusy() && spoken.equals(Arrays.asList("A")));
+        queue.complete(false);
+        check(queue.getBusy() && spoken.equals(Arrays.asList("A", "B")));
+        queue.complete(false);
+        check(!queue.getBusy());
+        queue.event(new TranscriptDone("3", "C"));
+        queue.event(new TranscriptDone("4", "discard"));
+        queue.clear();
+        queue.complete(false);
+        check(!queue.getBusy());
+        queue.event(new TranscriptDone("5", "D"));
+        check(spoken.equals(Arrays.asList("A", "B", "C", "D")));
+        queue.complete(false);
+        check(!queue.getBusy());
+    }
+
+    private static void streamingReply() throws Exception {
+        // Replay a fixed packet timeline. This measures dispatch to TTS, not network or native TTS speed.
+        List<String> events = new ArrayList<>();
+        List<Integer> dispatch = new ArrayList<>();
+        int[] clock = {0};
+        CallPlayback q = new CallPlayback((event, text) -> {
+            if (!event.equals("caption")) {
+                events.add(event + "/" + text);
+                dispatch.add(clock[0]);
+            }
+            return Unit.INSTANCE;
+        });
+        q.event(new ResponseStarted("r"));
+        String[] packets = {"おは", "よう", "。", "今日は", "朝から", "音楽を", "聴こ", "う", "。"};
+        for (String packet : packets) {
+            q.event(new TranscriptDelta("r", packet));
+            clock[0] += 100;
+        }
+        check(events.equals(List.of("sayFirst/おはよう。")) && q.getBusy());
+        String finalText = "おはよう。今日は朝から散歩しよう。";
+        check(finalText.equals(q.event(new TranscriptDone("r", finalText))));
+        check(q.event(new ResponseDone("r", "completed")) == null);
+        check(q.event(new TranscriptDone("r", finalText)) == null);
+        check(events.equals(List.of("sayFirst/おはよう。", "sayDone/" + finalText)));
+        check(dispatch.equals(List.of(200, 900)));
+        System.out.println("PASS: simulated TTS dispatch at " + dispatch.get(0)
+            + " ms, full transcript at " + dispatch.get(1) + " ms");
+        q.complete(false);
+        check(!q.getBusy());
+
+        // Prefetch and stop can each arrive while a synthesis worker waits for the suffix.
+        ExecutorService io = Executors.newFixedThreadPool(2);
+        try {
+            CallSpeech first = new CallSpeech("おはよう。");
+            Future<List<String>> suffix = io.submit(first::remaining);
+            first.finish(finalText);
+            first.finish("ignored");
+            check(suffix.get(2, TimeUnit.SECONDS).equals(List.of("今日は朝から散歩しよう。")));
+            check(first.getTranscript().equals(finalText));
+            CallSpeech stopped = new CallSpeech("おはよう。");
+            Future<List<String>> waiting = io.submit(stopped::remaining);
+            stopped.cancel();
+            stopped.finish(finalText);
+            check(waiting.get(2, TimeUnit.SECONDS).isEmpty());
+        } finally {
+            io.shutdownNow();
+        }
+
+        events.clear();
+        q.event(new TranscriptDelta("cut", "先に読んで。"));
+        q.event(new TranscriptDone("next", "次です"));
+        q.event(new ResponseDone("cut", "cancelled"));
+        q.event(new TranscriptDone("cut", "遅れて到着"));
+        q.complete(false); // stale completion racing cancellation
+        check(events.equals(List.of("sayFirst/先に読んで。", "sayCancel/")));
+        q.complete(true);
+        check(events.get(2).equals("say/次です"));
+        q.complete(false);
+        check(!q.getBusy());
+
+        events.clear();
+        q.event(new TranscriptDone("reading", "再生中"));
+        q.event(new TranscriptDone("waiting", "待機中"));
+        q.event(new PlaybackFlushed(List.of("waiting", "reading")));
+        q.event(new ResponseDone("reading", "cancelled"));
+        q.complete(true);
+        check(!q.getBusy() && events.equals(List.of("say/再生中", "sayCancel/")));
+
+        events.clear();
+        q.event(new TranscriptDelta("interrupted", "途中です。"));
+        q.clear();
+        q.event(new TranscriptDelta("interrupted", "続き"));
+        q.event(new TranscriptDone("interrupted", "続き"));
+        q.event(new TranscriptDelta("short", "短い"));
+        q.event(new ResponseDone("short", "failed"));
+        q.event(new TranscriptDone("short", "古い返答"));
+        check(!q.getBusy() && events.equals(List.of("sayFirst/途中です。")));
+        events.clear();
+        for (int i = 0; i < 2; i++) {
+            q.event(new ResponseStarted(null));
+            q.event(new TranscriptDelta(null, "短い"));
+            check("短い".equals(q.event(new ResponseDone(null, "completed"))));
+            q.complete(false);
+        }
+        check(events.equals(List.of("say/短い", "say/短い")));
+        System.out.println("PASS: streamed phrase, corrected suffix, cancellation and duplicate terminal events");
     }
 
     private static void bufferedInput() {

@@ -29,9 +29,7 @@ internal class MuseCall(
     @Volatile private var remoteSpeaking = false
     private var capture: Job? = null
     private val echo = PlaybackEchoGuard()
-    private val captions = mutableMapOf<String, String>()
-    private val completed = mutableSetOf<String>()
-    private val playback = CallPlayback { emit("say", it) }
+    private val playback = CallPlayback(::emit)
     private val caller = CallCaptions { recognize("userCaption", it) }
     private val videoReply = CallCaptions { recognize("videoCaption", it) }
     private val input = CallInput { caller.accept(it) }
@@ -103,54 +101,28 @@ internal class MuseCall(
         }
     }
 
-    private fun deliver(id: String, words: String) {
-        val text = words.trim().take(4000)
-        if (text.isEmpty() || !completed.add(id)) return
-        if (completed.size > 100) completed.remove(completed.first())
-        silence.reply(text)
-        playback.enqueue(text)
-    }
-
     @Synchronized private fun event(e: VoiceCallEvent) {
         if (closed) return
         when (e) {
             VoiceCallEvent.Ready -> emit("ready")
             is VoiceCallEvent.WorkingChanged -> if (e.working) emit("thinking")
-            is VoiceCallEvent.ResponseStarted -> {
-                val id = e.responseId.orEmpty()
-                completed.remove(id)
-                captions[id] = ""
-            }
-            is VoiceCallEvent.TranscriptDelta -> {
-                val id = e.responseId.orEmpty()
-                if (id in completed) return
-                val text = (captions[id].orEmpty() + e.text).take(4000)
-                captions[id] = text
-                emit("caption", text)
-            }
-            is VoiceCallEvent.TranscriptDone -> {
-                val id = e.responseId.orEmpty()
-                val prior = captions.remove(id)
-                deliver(id, e.text.ifBlank { prior.orEmpty() })
-            }
-            is VoiceCallEvent.ResponseDone -> {
-                val id = e.responseId.orEmpty()
-                val rest = captions.remove(id)
-                if (e.status == null || e.status == "completed") deliver(id, rest.orEmpty())
-            }
-            else -> Unit
+            is VoiceCallEvent.AudioChunk, is VoiceCallEvent.AudioLevel, VoiceCallEvent.InputSuppressed -> Unit
+            else -> playback.event(e)?.let { silence.reply(it) }
         }
     }
 
     fun played() {
         echo.suppressFor(350)
-        playback.complete()
+        playback.complete(cancelled = false)
+    }
+
+    fun cancelledSpeech() {
+        echo.suppressFor(350)
+        playback.complete(cancelled = true)
     }
 
     @Synchronized fun interrupt() {
-        completed.addAll(captions.keys)
         generation++
-        captions.clear()
         playback.clear()
         caller.reset()
         videoReply.reset()

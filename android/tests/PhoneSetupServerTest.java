@@ -31,7 +31,10 @@ public final class PhoneSetupServerTest implements PhoneSetupServer.Listener {
   socket.connect(new InetSocketAddress(url.getHost(),url.getPort()),1000);
   socket.setSoTimeout(2500);return socket;
  }
- private void stopped()throws IOException{
+ private void stopped()throws IOException,InterruptedException{
+  // On Linux the listening port can briefly complete a TCP handshake while
+  // close() wakes the thread blocked in accept(). Wait for that thread to exit.
+  if(!server.awaitListenerClosed(2000))throw new AssertionError("Accept thread did not stop");
   try(Socket ignored=connect()){throw new AssertionError("Listener remained open");}
   catch(ConnectException expected){}
   check(events.isEmpty());
