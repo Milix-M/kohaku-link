@@ -30,7 +30,7 @@ import kotlin.math.*
  * Designed for Echo Show 5 (960x480 / 787x393dp, ARMv7, ~1 GB RAM):
  *  - OpenGL ES 2.0 Live2D bust-up + Lake scene
  *  - 4-thread ARMv7 NEON chibi-tts + chibi-asr JNI
- *  - Outfit + Zen Maru Gothic typography, custom Canvas vector icons (zero emojis)
+ *  - Outfit + Android sans-serif typography, custom Canvas vector icons (zero emojis)
  *  - Synchronized chunked live captions (no history dialog clutter)
  *  - Every dialog strictly sized within 754x368dp so nothing clips
  */
@@ -64,9 +64,10 @@ internal class NativeApp(private val a: Main) : NativeHost {
     // Core views
     private lateinit var root: FrameLayout
     private lateinit var live2d: Live2DView
-    private lateinit var standbyCol: LinearLayout
-    private lateinit var dateView: TextView
-    private lateinit var clockView: TextView
+    private val home by lazy { HomeController(a, muse, music, io) }
+    private lateinit var standbyCol: HomeBoard
+    private var clockMinute = Long.MIN_VALUE
+    private var clockZone = ""
     private lateinit var stopReplyBtn: FrameLayout
     private lateinit var moreBtn: FrameLayout
     private lateinit var subtitleView: TextView
@@ -198,7 +199,7 @@ internal class NativeApp(private val a: Main) : NativeHost {
         }
     private var skyMode: String
         get() = prefs.getString("nativeSky", "auto") ?: "auto"
-        set(v) { prefs.edit().putString("nativeSky", v).apply(); tickClockAndState() }
+        set(v) { prefs.edit().putString("nativeSky", v).apply(); clockMinute = Long.MIN_VALUE; tickClockAndState() }
     private var wakeEnabled: Boolean
         get() = prefs.getBoolean("wakeEnabled", true)
         set(v) {
@@ -277,6 +278,7 @@ internal class NativeApp(private val a: Main) : NativeHost {
     }
 
     override fun onDestroy() {
+        home.cancelRefresh()
         if (AdminReceiver.host.get() === this) AdminReceiver.host.clear()
         ui.removeCallbacksAndMessages(null)
         runCatching { a.unregisterReceiver(muteReceiver) }
@@ -344,28 +346,7 @@ internal class NativeApp(private val a: Main) : NativeHost {
         live2d = Live2DView(a)
         root.addView(live2d, FrameLayout.LayoutParams(-1, -1))
 
-        // 1. Standby left HUD (clean: date, Outfit clock, optional upcoming chip, waveform voice pill)
-        standbyCol = LinearLayout(a).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(42), dp(18), dp(12), dp(18))
-        }
-        dateView = TextView(a).apply {
-            setTextColor(NativeUi.TEXT_MAIN)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
-            typeface = NativeUi.uiFont(a)
-            letterSpacing = 0.04f
-            setShadowLayer(8f, 0f, 2f, 0xAA101139.toInt())
-        }
-        clockView = TextView(a).apply {
-            setTextColor(NativeUi.TEXT_MAIN)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 82f)
-            typeface = NativeUi.clockFont(a)
-            letterSpacing = -0.02f
-            includeFontPadding = false
-            setShadowLayer(14f, 0f, 3f, 0xAA101139.toInt())
-        }
-
+        // 1. Keep all home content and the menu together, clear of the avatar.
         val actionRow = LinearLayout(a).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -390,10 +371,8 @@ internal class NativeApp(private val a: Main) : NativeHost {
         actionRow.addView(moreBtn, LinearLayout.LayoutParams(dp(42), dp(40)))
         actionRow.addView(stopReplyBtn, LinearLayout.LayoutParams(dp(40), dp(40)).apply { leftMargin = dp(8) })
 
-        standbyCol.addView(dateView)
-        standbyCol.addView(clockView, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(-2) })
-        standbyCol.addView(actionRow, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(14) })
-        root.addView(standbyCol, FrameLayout.LayoutParams(dp(440), -1, Gravity.START))
+        standbyCol = home.build(actionRow, ::openWidget)
+        root.addView(standbyCol, FrameLayout.LayoutParams(dp(HomeBoard.WIDTH_DP), -1, Gravity.START))
 
         // 2. Transient device messages, separate from the two conversation speakers.
         subtitleView = TextView(a).apply {
@@ -660,6 +639,10 @@ internal class NativeApp(private val a: Main) : NativeHost {
             override fun onStateChanged(state: MuseLink.State) {
                 val prev = museState
                 museState = state
+                if (!state.paired) {
+                    home.onUnpaired()
+                    if (prev?.paired == true) hideMuseCard()
+                }
                 val confirm = muse.needsConfirmation()
                 if (confirm && !endNotice && a.foreground)
                     showSubtitle("Muse で終話を確認し、設定の「端末」で待受を再開してください", 9000L)
@@ -838,8 +821,8 @@ internal class NativeApp(private val a: Main) : NativeHost {
         if (!a.foreground || busy || listening || inCall || hardwareMuted || activeDialog != null) return
         ui.removeCallbacks(backgroundWake)
         setMenuOpen(false)
-        val ms = muse.currentState()
-        if (ms.directCall && ms.paired) startMuseCall() else beginVoiceTurn(follow = false)
+        if (muse.directCall && (museState ?: muse.currentState()).paired) startMuseCall()
+        else beginVoiceTurn(follow = false)
     }
 
     private fun resetBurnInDrift() {
@@ -892,17 +875,26 @@ internal class NativeApp(private val a: Main) : NativeHost {
             dismissActiveDialog()
             setMenuOpen(false)
         }
-        val now = Date()
-        val cal = Calendar.getInstance()
-        dateView.text = SimpleDateFormat("M月d日 EEEE", Locale.JAPAN).format(now)
-        clockView.text = SimpleDateFormat("HH:mm", Locale.JAPAN).format(now)
-        if (nightClock.text != clockView.text) nightClock.text = clockView.text
-
-        val hr = cal.get(Calendar.HOUR_OF_DAY)
-        live2d.skyPhase = when (skyMode) {
-            "day", "sunset", "night" -> skyMode
-            else -> if (hr in 7..15) "day" else if (hr >= 19 || hr < 5) "night" else "sunset"
+        val now = System.currentTimeMillis()
+        val zone = TimeZone.getDefault()
+        val minute = now / 60_000L
+        if (minute != clockMinute || zone.id != clockZone) {
+            clockMinute = minute
+            clockZone = zone.id
+            val instant = Date(now)
+            val time = SimpleDateFormat("HH:mm", Locale.JAPAN).format(instant)
+            standbyCol.setClock(SimpleDateFormat("M月d日 EEEE", Locale.JAPAN).format(instant), time)
+            nightClock.text = time
+            val hr = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+            live2d.skyPhase = when (skyMode) {
+                "day", "sunset", "night" -> skyMode
+                else -> if (hr in 7..15) "day" else if (hr >= 19 || hr < 5) "night" else "sunset"
+            }
+            home.refreshLabels()
         }
+        home.tick(now, a.foreground && !dimmerDark && !busy && !listening && !menuOpen &&
+            !inCall && activeDialog == null, allowAutomatic = !hardwareMuted && !speech.speaking &&
+            !captions.isShown && a.hasWindowFocus() && !inDarkRoom())
 
         if (burnInEnabled) {
             val bucket = SystemClock.elapsedRealtime() / 20_000L
@@ -941,7 +933,10 @@ internal class NativeApp(private val a: Main) : NativeHost {
     }
 
     private fun setMenuOpen(open: Boolean) {
-        if (open) ui.removeCallbacks(backgroundWake)
+        if (open) {
+            home.cancelRefresh()
+            ui.removeCallbacks(backgroundWake)
+        }
         menuOpen = open
         resetPanelIdle()
         menuOverlay.visibility = if (open) View.VISIBLE else View.GONE
@@ -1008,6 +1003,7 @@ internal class NativeApp(private val a: Main) : NativeHost {
 
     private fun beginVoiceTurn(follow: Boolean, newConversation: Boolean = false) {
         if (hardwareMuted || inCall || busy) return
+        home.cancelRefresh()
         if (!a.has(Manifest.permission.RECORD_AUDIO)) {
             a.requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 4)
             return
@@ -1037,6 +1033,7 @@ internal class NativeApp(private val a: Main) : NativeHost {
     }
 
     private fun cancelTurn(silent: Boolean) {
+        home.cancelRefresh()
         openingConversation = false
         ui.removeCallbacks(backgroundWake)
         turnEpoch++
@@ -1111,6 +1108,7 @@ internal class NativeApp(private val a: Main) : NativeHost {
     }
 
     private fun handleTextTurn(line: String, fromVoice: Boolean, imageBase64: String = "", newConversation: Boolean = false) {
+        home.cancelRefresh()
         val turn = ++turnEpoch
         busy = true
         if (imageBase64.isNotEmpty()) hideSubtitle()
@@ -1263,10 +1261,11 @@ internal class NativeApp(private val a: Main) : NativeHost {
             a.requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 4)
             return
         }
-        if (!muse.currentState().paired) {
+        if (!(museState ?: muse.currentState()).paired) {
             showSubtitle("Muse と連携してください", 4500L)
             return
         }
+        home.cancelRefresh()
         ui.removeCallbacks(backgroundWake)
         turnEpoch++
         listening = false
@@ -1309,13 +1308,12 @@ internal class NativeApp(private val a: Main) : NativeHost {
 
     private fun launchConnectedCall() {
         if (!waitingForMuse || !inCall || !a.foreground || hardwareMuted) return
-        val ms = muse.currentState()
-        if (!ms.connected) return
+        if (!muse.isConnected) return
         waitingForMuse = false
         callPhaseView.text = "準備中・聞いているよ"
         ui.removeCallbacks(callStartTimeout)
         ui.postDelayed(callStartTimeout, 35_000L)
-        muse.startCall(ms.callMinutes, videoPanel?.decoder, pendingThread) { error ->
+        muse.startCall(muse.callMinutes, videoPanel?.decoder, pendingThread) { error ->
             if (inCall) endMuseCall(if (error.isNotEmpty()) error else "通話を終了しました")
         }
     }
@@ -1348,9 +1346,12 @@ internal class NativeApp(private val a: Main) : NativeHost {
             "caption" -> if (!callSpeaking && !speakReplies) {
                 captions.reply(text, 9000L, streaming = true)
             }
-            "say" -> {
+            "sayDone" -> if (speakReplies) speech.finishCall(text) else handleMuseCallEvent("say", text)
+            "sayCancel" -> resetCallSpeech()
+            "say", "sayFirst" -> {
                 val ep = callEpoch
                 if (!speakReplies) {
+                    if (event == "sayFirst") return
                     captions.reply(text, 12_000L)
                     flushPendingAiPose()
                     muse.playedCallSpeech()
@@ -1360,19 +1361,18 @@ internal class NativeApp(private val a: Main) : NativeHost {
                 }
                 callSpeaking = true
                 callPhaseView.text = "声を準備中…"
-                val parts = KohakuPolicy.sentences(text)
-                speech.speak(parts, voiceIndex,
+                speech.speakCall(text, event == "sayFirst", voiceIndex,
                     onChunkStart = { chunk, idx ->
-                        if (!inCall || ep != callEpoch) return@speak
+                        if (!inCall || ep != callEpoch) return@speakCall
                         callPhaseView.text = "話しています"
                         updateSignalFrame("speaking")
                         captions.reply(chunk, 0L)
                         if (idx == 0) flushPendingAiPose()
                     },
                     onComplete = { lastChunk, failed ->
-                        if (!inCall || ep != callEpoch) return@speak
+                        if (!inCall || ep != callEpoch) return@speakCall
                         callSpeaking = false
-                        if (failed) captions.reply(text, 12_000L)
+                        if (failed) captions.reply(lastChunk.ifBlank { text }, 12_000L)
                         else if (lastChunk.isNotEmpty()) captions.reply(lastChunk, 8000L)
                         muse.playedCallSpeech()
                         callPhaseView.text = "聞いているよ"
@@ -1384,14 +1384,18 @@ internal class NativeApp(private val a: Main) : NativeHost {
 
     private fun bargeInMuseCall() {
         if (!inCall || !callReady) return
+        resetCallSpeech()
+        muse.stopSound()
+        muse.interruptCall()
+    }
+
+    private fun resetCallSpeech() {
         callEpoch++
         callSpeaking = false
         clearPendingAiPose()
         live2d.stopPose()
         speech.stop()
         hideSubtitle()
-        muse.stopSound()
-        muse.interruptCall()
         callPhaseView.text = "聞いているよ"
         updateSignalFrame("listening")
     }
@@ -1430,6 +1434,7 @@ internal class NativeApp(private val a: Main) : NativeHost {
 
     private fun status() = deviceStatus(a)
         .put("sleep_active", dimmerDark)
+        .put("home_widgets", home.slots())
         .put("camera_enabled", cameraEnabled).put("media_access", music.authorized())
         .put("live2d", Live2DNative.isAvailable()).put("avatar_enabled", aiAvatarEnabled)
         .put("burn_in_protection", burnInEnabled).put("wake_enabled", wakeEnabled)
@@ -1488,10 +1493,13 @@ internal class NativeApp(private val a: Main) : NativeHost {
                 val name = intent.getStringExtra("chat") ?: return fail("invalid_chat")
                 if (activeDialog != null || busy || listening) return fail("busy")
                 if (name !in muse.chatNames()) return fail("invalid_chat")
+                home.cancelRefresh()
                 muse.selectChat(name)
             }
             "PREPARE_CALL", "START_CALL" -> {
-                if (!a.foreground || activeDialog != null || inCall || busy || listening || muse.isBusy()) return fail("busy")
+                if (!a.foreground || activeDialog != null || inCall || busy || listening) return fail("busy")
+                home.cancelRefresh()
+                if (muse.isBusy()) return fail("busy")
                 if (muse.endingCall()) return fail("ending")
                 if (!muse.currentState().paired) return fail("not_paired")
                 if (WakeService.muted(a) || hardwareMuted || !a.has(Manifest.permission.RECORD_AUDIO)) return fail("mic_unavailable")
@@ -1549,16 +1557,17 @@ internal class NativeApp(private val a: Main) : NativeHost {
                     .apply { if (cmd.nextGesture != null) put("next_gesture", cmd.nextGesture) }
             }
             "display.card" -> {
-                if (args.optBoolean("clear", false)) {
+                val clear = args.optBoolean("clear", false)
+                val title = args.optString("title", "").trim().take(48)
+                val txt = if (clear) "" else reqStr("text", 400)
+                val dur = if (!clear && args.has("duration_seconds") && !args.isNull("duration_seconds"))
+                    reqInt("duration_seconds", 0, 86400) else 0
+                home.route(args, title, txt, dur, clear)?.let { return it }
+                if (clear) {
                     hideMuseCard()
                     return JSONObject().put("cleared", true)
                 }
-                val txt = reqStr("text", 400)
-                val title = args.optString("title", "").trim().take(48).ifEmpty { "Muse" }
-                val dur = if (args.has("duration_seconds") && !args.isNull("duration_seconds")) {
-                    reqInt("duration_seconds", 0, 86400)
-                } else 0
-                museCardTitle.text = title
+                museCardTitle.text = title.ifEmpty { "Muse" }
                 museCardBody.text = txt
                 museCard.visibility = View.VISIBLE
                 cardHideTask?.let { ui.removeCallbacks(it) }
@@ -1568,7 +1577,7 @@ internal class NativeApp(private val a: Main) : NativeHost {
                     cardHideTask = hide
                     ui.postDelayed(hide, dur * 1000L)
                 }
-                JSONObject().put("displayed", true).put("pinned", dur == 0).put("title", title)
+                JSONObject().put("displayed", true).put("pinned", dur == 0).put("title", museCardTitle.text.toString())
             }
             "notify" -> {
                 val txt = reqStr("text", 160)
@@ -1832,6 +1841,10 @@ internal class NativeApp(private val a: Main) : NativeHost {
 
         // Tab 1: Screen & Room
         val pane1 = twoColPane { left, right ->
+            addGap(left, NativeUi.rowContainer(a, "ホーム画面",
+                NativeUi.pillButton(a, "スマホで編集", false, 9).apply {
+                    setOnClickListener { showPhoneQrDialog(PhoneSetup.Focus.HOME) }
+                }))
             addGap(left, NativeUi.rowContainer(a, "暗い部屋でおやすみモード", NativeUi.toggleButton(a, quietEnabled) { quietEnabled = it }))
             val skies = listOf("auto", "day", "sunset", "night")
             addGap(left, NativeUi.rowContainer(a, "空の色",
@@ -1999,6 +2012,22 @@ internal class NativeApp(private val a: Main) : NativeHost {
         }
         selectTab(initialTab.coerceIn(0, 3))
         d.show()
+    }
+
+    private fun openWidget(widget: HomeWidget) {
+        if (busy || listening || inCall || activeDialog != null || !a.foreground || menuOpen) return
+        when (widget.kind) {
+            "music" -> showMusic()
+            "status" -> showMuseDialog()
+            else -> {
+                val (dialog, box) = makeDialog(540, 322)
+                home.show(widget, dialog, box) {
+                    if (activeDialog === dialog) activeDialog = null
+                    a.immersive()
+                    updateDimmer()
+                }
+            }
+        }
     }
 
     private fun showMusic() {
@@ -2481,6 +2510,7 @@ internal class NativeApp(private val a: Main) : NativeHost {
     private fun buildPhoneSnapshot(): JSONObject {
         val ms = muse.currentState()
         return JSONObject()
+            .put("home", home.snapshot())
             .put("voiceIndex", voiceIndex)
             .put("volume", a.echo.volume())
             .put("gainDb", a.echo.gainDb())
@@ -2520,7 +2550,7 @@ internal class NativeApp(private val a: Main) : NativeHost {
 
     private fun validatePhonePatch(p: JSONObject): String {
         val allowed = setOf(
-            "pc", "museToken", "chatName", "videoDefault", "museVoice", "museCallMinutes", "museDirectCall", "museRemote", "museNotify",
+            "home", "pc", "museToken", "chatName", "videoDefault", "museVoice", "museCallMinutes", "museDirectCall", "museRemote", "museNotify",
             "voiceIndex", "volume", "gainDb", "speakReplies", "duck", "cuesEnabled",
             "wakeEnabled", "wakeReading", "wakeThreshold", "listenLimitSec", "edgeEnabled", "followEnabled", "followMinutes", "followSilenceSec",
             "quietEnabled", "skyMode", "orientation",
@@ -2560,6 +2590,7 @@ internal class NativeApp(private val a: Main) : NativeHost {
             if (!muse.validToken(tok)) throw IllegalArgumentException()
             lines.add("Muse SDK トークン（保存後にペアリングします）")
         }
+        if (p.has("home")) lines.add(HomeLayout.parse(p.getJSONObject("home")).summary())
         if (p.has("pc")) lines.add(muse.pc.registration().propose(p.getJSONObject("pc")).summary())
         if (p.has("museVoice")) lines.add("音声認識　" + if (boolVal("museVoice")) "Muse 音声送信" else "端末内文字化")
         if (p.has("museCallMinutes")) lines.add("通話時間の上限　${intRange("museCallMinutes", 1, 60)}分")
@@ -2626,6 +2657,7 @@ internal class NativeApp(private val a: Main) : NativeHost {
     }
 
     private fun applyPhonePatch(p: JSONObject) {
+        val nextHome = if (p.has("home")) HomeLayout.parse(p.getJSONObject("home")) else null
         if (p.has("chatName")) {
             // PhoneSetup applies on its worker. Report stale choices before claiming success.
             val name = p.getString("chatName")
@@ -2634,6 +2666,10 @@ internal class NativeApp(private val a: Main) : NativeHost {
         }
         if (p.has("pc")) muse.pc.save(muse.pc.registration().propose(p.getJSONObject("pc")))
         ui.post {
+            if (nextHome != null) {
+                home.apply(nextHome)
+                setMenuOpen(false)
+            }
             if (p.has("voiceIndex")) voiceIndex = p.getInt("voiceIndex")
             if (p.has("volume")) a.echo.volumePercent(p.getInt("volume"))
             if (p.has("gainDb") || p.has("duck")) {
@@ -2701,6 +2737,7 @@ internal class NativeApp(private val a: Main) : NativeHost {
                 text = when (focus) {
                     PhoneSetup.Focus.MUSE -> "Muse トークン登録（スマホ）"
                     PhoneSetup.Focus.PC -> "PCの起動設定"
+                    PhoneSetup.Focus.HOME -> "ホーム画面を編集"
                     else -> "スマホ設定"
                 }
                 setTextColor(NativeUi.TEXT_MAIN); setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f); typeface = NativeUi.uiBoldFont(a)

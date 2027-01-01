@@ -4,19 +4,75 @@
 <style>
 [hidden]{display:none!important}
 *{box-sizing:border-box}
-body{margin:0;color:#f9eff8;background:radial-gradient(ellipse at top left,#4a3658,transparent 65%),#181831;font:15px/1.55 system-ui,sans-serif;min-height:100dvh}
+body{margin:0;color:#f9eff8;background:radial-gradient(ellipse at top left,#4a3658,transparent 65%),#181831;font:15px/1.55 "Noto Sans JP","Hiragino Kaku Gothic ProN",system-ui,sans-serif;min-height:100dvh}
 main{width:min(100%,540px);margin:auto;padding:22px 16px 36px}
 fieldset{border:0;min-width:0;padding:0;margin:0}
 h1{font-size:23px;margin:0 0 6px}
 header{font-size:12px;font-weight:700;letter-spacing:.16em;color:#ffcfd5}
 .lead{font-size:13px;color:#d6cbe8;margin:4px 0 14px}
-.tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:12px 0 14px}
-.tab{margin:0;padding:9px 4px;border:1px solid #ffffff26;border-radius:11px;background:#ffffff12;color:#ded4ee;font:700 13px/1.2 system-ui,sans-serif;cursor:pointer}
+.tabs{display:grid;grid-template-columns:1fr 1.25fr 1fr .85fr .85fr;gap:4px;margin:12px 0 14px}
+.tab{margin:0;padding:10px 1px;min-height:42px;border:1px solid #ffffff26;border-radius:11px;background:#ffffff12;color:#ded4ee;font:700 13px/1.2 system-ui,sans-serif;cursor:pointer}
 .tab.active{background:linear-gradient(130deg,#ffe7bf,#ffc3d9);color:#2d1f3a;border-color:transparent}
 .pane{display:none}
 .pane.active{display:block}
 .card{background:#ffffff0d;border:1px solid #ffffff20;border-radius:16px;padding:12px 13px;margin-bottom:12px}
 .card h2{font-size:14px;color:#ffdec7;margin:0 0 8px;letter-spacing:.03em}
+#homePreview{position:relative;isolation:isolate;overflow:hidden;border:1px solid #ffffff33;border-radius:17px;margin:0 0 12px;padding:14px;min-height:clamp(202px,50vw - 16px,254px);
+ display:flex;flex-direction:column;justify-content:center;gap:12px;background:linear-gradient(#20224a 4%,#615887 52%,#ec9e92 79%,#554d7a 80%,#252749)}
+#homePreview svg{position:absolute;inset:0;width:100%;height:100%;z-index:-1}
+.homeHead{display:flex;align-items:center;justify-content:space-between;width:70%;gap:5px;min-height:25px;font-size:12px;font-weight:600;text-shadow:0 1px 4px #181831aa}
+.homeHead>div{display:flex;align-items:center;gap:9px}
+#homeDay{white-space:pre-line;line-height:1.38}
+#homeTime{display:block;line-height:1.1;font-weight:600;font-size:clamp(30px,8.5vw,42px);font-variant-numeric:tabular-nums;letter-spacing:-.04em}
+#homeTime.compact{font-size:22px}
+.homeDots{letter-spacing:1px;line-height:24px;padding:0 6px;border-radius:14px;background:#15163877;border:1px solid #ffffff40}
+#homeGrid{width:70%;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(2,52px);gap:7px}
+#pane-home button{font:inherit;font-weight:600;font-size:14px;line-height:1.35;min-height:42px;cursor:pointer;border:1px solid #ffffff29;border-radius:11px;color:inherit;background:#ffffff12}
+#pane-home button:disabled{opacity:.45;cursor:default}
+#homeGrid button{display:flex;align-items:center;justify-content:center;background:#16183152;min-height:48px;min-width:0;border:1px dashed #ffffffa1;border-radius:7px;font-size:23px}
+#homeSlot0,#homeSlot1{grid-row-start:1}
+#homeSlot2,#homeSlot3{grid-row-start:2}
+#homeSlot0,#homeSlot2{grid-column-start:1}
+#homeSlot1,#homeSlot3{grid-column-start:2}
+#homeGrid button.filled{background:var(--tile);color:var(--ink,#192438);border:0;font-size:13px;position:relative;overflow:hidden}
+#homeGrid [data-kind=schedule]{--tile:linear-gradient(#e85943 11px,#fff8ed 11px);padding-top:10px}
+#homeGrid [data-kind=list]{--tile:linear-gradient(115deg,#f1fff7,#bbeed9);--ink:#115749}
+#homeGrid [data-kind=memo]{--tile:linear-gradient(135deg,#fff5b9,#ffdd80);--ink:#503416}
+#homeGrid [data-kind=memo]::after{content:"";position:absolute;bottom:0;right:0;width:14px;height:14px;background:linear-gradient(135deg,#efb750 50%,#a96d2470 50%);border-radius:4px 0 0}
+#homeGrid [data-kind=muse]{--tile:radial-gradient(ellipse at bottom right,#ac83d5,transparent 68%),#443595;--ink:white}
+#homeGrid [data-kind=music]{--tile:radial-gradient(circle at 96% 92%,#f9816c 0 6px,#212035 7px 21px,transparent 22px),#ffc0b6;--ink:#492032}
+#homeGrid [data-kind=status]{--tile:linear-gradient(120deg,#17344e,#155868);--ink:white}
+#homeGrid button.wide{grid-column-end:span 2}
+#homeGrid button.tall{grid-row-end:span 2}
+#homeGrid button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;position:relative}
+#homePosition button.selected,#homeSize button.selected{color:#2d1f3a;background:#ffdfc8;border-color:#ffdfc8}
+#homeGrid button.selected{box-shadow:0 0 0 2px #192438,0 0 0 4px white}
+#homeGrid button.selected:not(.filled){background:#192438}
+#homePalette{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+#homePalette button{min-height:46px}
+.homeControls{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.homeControls h2{margin:0}
+#pane-home .homeControls button{padding:7px 10px}
+#pane-home #homeRemove{background:none;border:none;color:#ffbcd0}
+#homePosition,#homeSize,#homePresets{display:flex;gap:5px;padding:9px 0 0}
+#homePosition button,#homeSize button,#homePresets button{flex:1}
+#homePresets{padding:0 0 12px}
+#homePresets button{display:flex;gap:6px;align-items:center;justify-content:center;padding:4px 0}
+#homePresets i{display:grid;grid-template-columns:repeat(2,10px);grid-template-rows:repeat(2,9px);gap:2px}
+#homePresets b{border-radius:2px;background:#bdecd8}
+#homePresets b:first-child{background:#ffb098}
+#homePresets b:last-child{background:#ffdf8e}
+#presetDay b:first-child{grid-row:span 2}
+#presetMusic b:first-child{grid-column:span 2;background:#c9b3fc}
+#presetMusic b:last-child,#presetGrid b:last-child{background:#92daf2}
+#pane-home input[type=text],#homeRefresh{font-size:16px}
+#homeRefresh:disabled{opacity:.55}
+#homeMuse .row{margin-top:10px;padding:10px 0 0}
+#pane-home .homeClock{display:flex;gap:6px;align-items:center;justify-content:space-between}
+#pane-home .homeClock select{min-width:100px;font-size:16px}
+#pane-home .homeClock label{display:flex;gap:6px;align-items:center;font-weight:600}
+#pane-home #homeDefault{width:100%;background:none;color:#ded4ee}
+@media(max-width:354px){#pane-home .homeClock{flex-wrap:wrap}#homeGrid{width:74%}}
 #pcSetup summary{font-weight:700;cursor:pointer;padding:4px 0;color:#ffdec7}
 #pcSetup details{margin:10px 0}
 #pcSetup details summary{font-size:14px;color:#ded4ee}
@@ -44,7 +100,7 @@ input[type=range]{width:100%;accent-color:#ffcae0}
 .badge{display:inline-block;font-size:12px;padding:2px 8px;border-radius:999px;background:#ffffff1c;color:#ffdec7;margin-left:6px;vertical-align:middle}
 .hint{font-size:12.5px;color:#cfc4e3;margin:6px 0 2px}
 .sub{padding-left:10px;border-left:2px solid #ffffff26;margin-top:4px}
-.footerBar{position:sticky;bottom:0;background:linear-gradient(180deg,rgba(24,24,49,0),rgba(24,24,49,.96) 24%);padding:18px 0 6px;margin-top:6px}
+.footerBar{position:sticky;bottom:0;background:linear-gradient(180deg,#18183100,#181831 18px);padding:18px 0 6px;margin-top:6px}
 button.primary{width:100%;font:700 15px/1.3 system-ui,sans-serif;border:none;border-radius:13px;padding:13px;background:linear-gradient(130deg,#ffe7bf,#ffc3d9);color:#31223b;cursor:pointer}
 button.secondary{width:100%;font:600 14px/1.3 system-ui,sans-serif;border:1px solid #ffffff26;border-radius:12px;padding:10px;background:#ffffff14;color:#fff;margin-top:8px;cursor:pointer}
 button.ghost{width:100%;font:600 13.5px/1.3 system-ui,sans-serif;border:none;border-radius:12px;padding:9px;background:transparent;color:#d6cbe8;margin-top:4px;cursor:pointer}
@@ -72,6 +128,7 @@ canvas{width:100%;display:block;border-radius:8px;image-rendering:pixelated}
 <div class="tabs" role="tablist">
  <button type="button" class="tab active" data-tab="muse" id="tab-muse">Muse</button>
  <button type="button" class="tab" data-tab="voice" id="tab-voice">声・会話</button>
+ <button type="button" class="tab" data-tab="home" id="tab-home">ホーム</button>
  <button type="button" class="tab" data-tab="screen" id="tab-screen">画面</button>
  <button type="button" class="tab" data-tab="device" id="tab-device">端末</button>
 </div>
@@ -141,6 +198,78 @@ canvas{width:100%;display:block;border-radius:8px;image-rendering:pixelated}
     <select id="followSilenceSec"><option value="7">7秒</option><option value="15">15秒</option><option value="30">30秒</option><option value="60">1分</option><option value="300">5分</option></select></div>
   </div>
  </div>
+</section>
+
+<!-- Tab: Home -->
+<section class="pane" id="pane-home">
+ <div id="homePreview" role="group" aria-label="ホームのプレビュー">
+  <svg viewBox="0 0 400 200" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">
+   <path fill="#ffeed5" d="M344 21a19 19 0 1 0 21 29 20 20 0 0 1-21-29"/>
+   <g fill="#fff2df"><circle cx="292" cy="21" r="1.2"/><circle cx="238" cy="38" r="1.6"/><circle cx="308" cy="63" r="1.1"/><circle cx="183" cy="20" r="1"/><circle cx="378" cy="15" r="1"/></g>
+   <path fill="#51497c" d="M0 146Q92 120 170 143T308 130T400 109V160H0Z"/>
+   <path fill="#292a51" d="M0 124Q65 123 107 148T255 142Q296 126 328 140T400 128V160H0Z"/>
+   <path stroke="#efc0b5" stroke-linecap="round" opacity=".6" d="M331 164h26m-17 4h23m-39 5h26m-17 6h35m-16 7h14m-51 5h29"/>
+  </svg>
+  <div class="homeHead" aria-hidden="true"><div><span id="homeTime"></span><span id="homeDay"></span></div><span class="homeDots">•••</span></div>
+  <div id="homeGrid">
+   <button type="button" id="homeSlot0"><span id="homeTitle0"></span></button>
+   <button type="button" id="homeSlot1"><span id="homeTitle1"></span></button>
+   <button type="button" id="homeSlot2"><span id="homeTitle2"></span></button>
+   <button type="button" id="homeSlot3"><span id="homeTitle3"></span></button>
+  </div>
+ </div>
+ <div id="homePresets" role="group" aria-label="配置例から始める">
+  <button type="button" id="presetDay"><i aria-hidden="true"><b></b><b></b><b></b></i>手帳</button>
+  <button type="button" id="presetMusic"><i aria-hidden="true"><b></b><b></b><b></b></i>音楽</button>
+  <button type="button" id="presetGrid"><i aria-hidden="true"><b></b><b></b><b></b><b></b></i>4分割</button>
+ </div>
+ <div class="card" id="homeAdd">
+  <h2 id="homeAddTitle">ウィジェットを追加</h2>
+  <div id="homePalette">
+   <button type="button" id="add-muse">Muse</button>
+   <button type="button" id="add-schedule">予定</button>
+   <button type="button" id="add-list">リスト</button>
+   <button type="button" id="add-memo">メモ</button>
+   <button type="button" id="add-music">再生中</button>
+   <button type="button" id="add-status">端末</button>
+  </div>
+ </div>
+ <div class="card" id="homeEdit" hidden>
+  <div class="homeControls">
+   <h2 id="homeKind"></h2>
+   <button type="button" id="homeRemove">削除</button>
+  </div>
+  <div id="homeSize" role="group" aria-label="大きさ">
+   <button type="button" id="homeSmall">標準</button>
+   <button type="button" id="homeWidth">横長</button>
+   <button type="button" id="homeHeight">縦長</button>
+  </div>
+  <div id="homePosition" role="group" aria-label="表示位置">
+   <button type="button" id="homePos0"></button>
+   <button type="button" id="homePos1"></button>
+   <button type="button" id="homePos2"></button>
+   <button type="button" id="homePos3"></button>
+  </div>
+  <div id="homeMuse">
+   <div class="field"><label for="homeLabel">表示名</label>
+    <input type="text" id="homeLabel" maxlength="20" autocomplete="off">
+   </div>
+   <div class="field"><label for="homePrompt">Muse への質問</label>
+    <input type="text" id="homePrompt" maxlength="120" autocomplete="off" spellcheck="false">
+   </div>
+   <div class="row"><label for="homeRefresh">自動更新</label>
+    <select id="homeRefresh">
+     <option value="0">オフ</option><option value="15">15分ごと</option><option value="30">30分ごと</option>
+     <option value="60">1時間ごと</option><option value="180">3時間ごと</option><option value="360">6時間ごと</option>
+    </select>
+   </div>
+  </div>
+ </div>
+ <div class="card homeClock">
+  <label for="homeClock">時計<select id="homeClock"><option value="large">大きく</option><option value="compact">小さく</option><option value="hidden">非表示</option></select></label>
+  <label for="homeDate">日付<input type="checkbox" id="homeDate"></label>
+ </div>
+ <button type="button" id="homeDefault">ホームを初期配置に戻す</button>
 </section>
 
 <!-- Tab: Screen & Live2D -->
@@ -250,10 +379,206 @@ const dirty=new Set()
 let timer,end,key,expiry,pending
 
 function selectTab(name){
- for(const b of document.querySelectorAll('.tab'))b.classList.toggle('active',b.dataset.tab===name)
+ for(const b of document.querySelectorAll('.tab')){
+  const active=b.dataset.tab===name
+  b.classList.toggle('active',active)
+  b.setAttribute('aria-selected',String(active))
+ }
  for(const p of document.querySelectorAll('.pane'))p.classList.toggle('active',p.id==='pane-'+name)
 }
-for(const b of document.querySelectorAll('.tab'))b.onclick=()=>selectTab(b.dataset.tab)
+for(const b of document.querySelectorAll('.tab')){
+ b.setAttribute('role','tab')
+ b.setAttribute('aria-controls','pane-'+b.dataset.tab)
+ b.onclick=()=>selectTab(b.dataset.tab)
+}
+
+// The preview contains layout settings only. Muse responses stay on the device.
+const slots=[0,1,2,3],positions=['左上','右上','左下','右下']
+const widgetNames={muse:'Muse',schedule:'予定',list:'リスト',memo:'メモ',music:'再生中',status:'端末'}
+const prompts={muse:'空欄なら Muse からの表示のみ',schedule:'今日の予定を時刻順に教えて',list:'買い物リストに残っているものを教えて',memo:'最近のメモを教えて'}
+const defaultHome={clock:'large',date:true,widgets:[]}
+const canRefresh=w=>w.kind in prompts&&(w.kind!=='muse'||!!w.prompt.trim())
+function layout({clock,date,widgets}){
+ return {clock,date,widgets:widgets.map(({slot,kind,wide=false,tall,label='',prompt='',refreshMinutes})=>{
+  const w={slot,kind,wide,label,prompt}
+  if(tall)w.tall=true
+  if(canRefresh(w)&&[15,30,60,180,360].includes(refreshMinutes))w.refreshMinutes=refreshMinutes
+  return w
+ }).sort((a,b)=>a.slot-b.slot)}
+}
+const savedHome=layout(BASE.home||defaultHome)
+let home,slot
+const at=i=>home.widgets.find(w=>w.slot===i||(w.wide&&w.slot+1===i)||(w.tall&&w.slot+2===i))
+function selected(button,on){
+ button.classList.toggle('selected',on)
+ button.setAttribute('aria-pressed',String(on))
+}
+function markHome(){
+ if(JSON.stringify(layout(home))===JSON.stringify(savedHome))dirty.delete('home')
+ else dirty.add('home')
+ updateCount()
+}
+function showRefresh(w){
+ const field=el('homeRefresh')
+ field.disabled=!canRefresh(w)
+ if(field.disabled)delete w.refreshMinutes
+ field.value=String(w.refreshMinutes||0)
+}
+function showHome(){
+ const current=at(slot),wide=current?.wide,tall=current?.tall
+ el('homePresets').hidden=home.widgets.length>0
+ el('homeClock').value=home.clock
+ el('homeDate').checked=home.date
+ el('homeDay').hidden=!home.date
+ el('homeTime').hidden=home.clock==='hidden'
+ el('homeTime').classList.toggle('compact',home.clock==='compact')
+ for(const i of slots){
+  const w=at(i),button=el('homeSlot'+i),pos=el('homePos'+i)
+  const title=w?(w.label||widgetNames[w.kind]):'＋'
+  button.hidden=!!w&&w.slot!==i
+  button.classList.toggle('wide',!!w?.wide)
+  button.classList.toggle('tall',!!w?.tall)
+  button.classList.toggle('filled',!!w)
+  button.dataset.kind=w?.kind||''
+  button.setAttribute('aria-label',positions[i]+' '+(w?title:'追加'))
+  el('homeTitle'+i).textContent=title
+  selected(button,i===slot)
+  pos.hidden=wide?i%2===1:tall?i>=2:false
+  pos.disabled=!wide&&!tall&&!!(w?.wide||w?.tall)
+  pos.textContent=wide?(i===0?'上段':'下段'):tall?(i===0?'左列':'右列'):positions[i]
+  selected(pos,i===slot)
+ }
+ el('homeAdd').hidden=!!current
+ el('homeEdit').hidden=!current
+ el('homeLabel').value=current?.label||''
+ el('homePrompt').value=current?.prompt||''
+ if(!current){
+  el('homeAddTitle').textContent=positions[slot]+'にウィジェットを追加'
+  for(const kind of Object.keys(widgetNames)){
+   el('add-'+kind).disabled=kind!=='muse'&&home.widgets.some(w=>w.kind===kind)
+  }
+  return
+ }
+ el('homeKind').textContent=widgetNames[current.kind]
+ selected(el('homeSmall'),!wide&&!tall)
+ selected(el('homeWidth'),!!wide)
+ selected(el('homeHeight'),!!tall)
+ const full=!wide&&!tall&&slots.every(i=>at(i))
+ el('homeWidth').disabled=full||home.widgets.some(w=>w!==current&&w.tall)
+ el('homeHeight').disabled=full||home.widgets.some(w=>w!==current&&w.wide)
+ el('homeMuse').hidden=!(current.kind in prompts)
+ el('homeLabel').placeholder=widgetNames[current.kind]
+ el('homePrompt').placeholder=prompts[current.kind]||''
+ showRefresh(current)
+}
+function loadHome(data){
+ home=layout(data)
+ slot=slots.find(i=>!at(i))??0
+ const now=new Date()
+ el('homeDay').textContent=now.toLocaleDateString('ja-JP',{month:'long',day:'numeric'})+'\n'+now.toLocaleDateString('ja-JP',{weekday:'long'})
+ el('homeTime').textContent=now.toTimeString().slice(0,5)
+ showHome()
+}
+function moveHome(i){
+ const w=at(slot),other=at(i)
+ if(!w||i===slot)return
+ if(w.wide||w.tall){
+  // Move the whole row/column, including any two single widgets opposite it.
+  const axis=w.wide?2:1
+  if((slot^i)!==axis)return
+  for(const item of home.widgets)item.slot^=axis
+ }else{
+  if(other?.wide||other?.tall)return
+  if(other)other.slot=slot
+  w.slot=i
+ }
+ slot=i
+ showHome()
+ markHome()
+}
+for(const i of slots){
+ el('homeSlot'+i).onclick=()=>{slot=at(i)?.slot??i;showHome()}
+ el('homePos'+i).onclick=()=>moveHome(i)
+}
+for(const kind of Object.keys(widgetNames)){
+ el('add-'+kind).onclick=()=>{
+  if(at(slot)||el('add-'+kind).disabled)return
+  home.widgets.push({slot,kind,wide:false,label:'',prompt:''})
+  showHome()
+  markHome()
+ }
+}
+function resizeHome(axis){
+ const w=at(slot)
+ if(!w||axis===(w.wide?1:w.tall?2:0))return
+ if(axis){
+  const neighbor=at(slot^axis)
+  const free=slots.find(i=>!at(i)||(at(i)===w&&i!==slot))
+  if(free===undefined||neighbor?.wide||neighbor?.tall)return
+  if(neighbor)neighbor.slot=free
+  slot=w.slot=slot&~axis
+ }
+ w.wide=axis===1
+ w.tall=axis===2
+ showHome()
+ markHome()
+}
+el('homeSmall').onclick=()=>resizeHome(0)
+el('homeWidth').onclick=()=>resizeHome(1)
+el('homeHeight').onclick=()=>resizeHome(2)
+function preset(widgets){
+ if(home.widgets.length)return
+ home.widgets=layout({widgets}).widgets
+ slot=0
+ showHome()
+ markHome()
+}
+el('presetDay').onclick=()=>preset([{slot:0,kind:'schedule',tall:true},{slot:1,kind:'list'},{slot:3,kind:'memo'}])
+el('presetMusic').onclick=()=>preset([{slot:0,kind:'muse',wide:true},{slot:2,kind:'music'},{slot:3,kind:'status'}])
+el('presetGrid').onclick=()=>preset(['schedule','list','memo','status'].map((kind,slot)=>({kind,slot})))
+el('homeRemove').onclick=()=>{
+ home.widgets=home.widgets.filter(w=>w.slot!==slot)
+ showHome()
+ markHome()
+}
+el('homeDefault').onclick=()=>{loadHome(defaultHome);markHome()}
+el('homeClock').addEventListener('change',()=>{home.clock=el('homeClock').value;showHome();markHome()})
+el('homeDate').addEventListener('change',()=>{home.date=el('homeDate').checked;showHome();markHome()})
+el('homeRefresh').addEventListener('change',()=>{
+ const w=at(slot)
+ if(!w||!canRefresh(w))return
+ w.refreshMinutes=Number(el('homeRefresh').value)
+ markHome()
+})
+function editHome(){
+ const w=at(slot)
+ if(!w||!(w.kind in prompts))return
+ w.label=val('homeLabel')
+ w.prompt=val('homePrompt')
+ showRefresh(w)
+ const title=w.label||widgetNames[w.kind]
+ el('homeTitle'+slot).textContent=title
+ el('homeSlot'+slot).setAttribute('aria-label',positions[slot]+' '+title)
+ markHome()
+}
+for(const id of ['homeLabel','homePrompt']){
+ el(id).addEventListener('input',editHome)
+ el(id).addEventListener('change',editHome)
+}
+function homeProposal(){
+ const invalid=/[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028-\u202e\u2066-\u206f\ud800-\udfff]/u
+ for(const w of home.widgets){
+  for(const [value,field,max,name] of [[w.label,'homeLabel',20,'表示名'],[w.prompt,'homePrompt',120,'質問']]){
+   if(value.length<=max&&!invalid.test(value))continue
+   selectTab('home')
+   slot=w.slot
+   showHome()
+   el(field).focus()
+   throw Error(name+'は制御文字を含めず'+max+'文字以内で入力してください。')
+  }
+ }
+ return layout(home)
+}
 
 function syncWakePreset(v){
  const n=Number(v)
@@ -266,6 +591,7 @@ function syncWakePreset(v){
 
 function hydrate(){
  dirty.clear()
+ loadHome(savedHome)
  el('pcSetup').hidden=!direct
  el('pcBadge').hidden=el('pcRemoveRow').hidden=!pc.suffix
  el('pcRemove').checked=el('pcFields').hidden=false
@@ -361,7 +687,7 @@ function collectPatch(){
   data.museToken=museToken
  }
  for(const k of dirty){
-  data[k]=k==='pc'?pcProposal():readField(k)
+  data[k]=k==='pc'?pcProposal():k==='home'?homeProposal():readField(k)
   if(k==='museCallMinutes'&&(!Number.isInteger(data[k])||data[k]<1||data[k]>60))
    throw Error('通話時間の上限は1〜60分の整数で入力してください。')
  }
@@ -422,14 +748,13 @@ if(direct){
  el('send').textContent='こはくに送る'
  try{
   const rawHash=location.hash.slice(1)
-  const museFocus=rawHash.endsWith('.muse')
-  const pcFocus=rawHash.endsWith('.pc')
-  const fragment=rawHash.replace(/\.(muse|pc)$/,'')
+  const focus=rawHash.match(/\.(muse|pc|home)$/)?.[1]
+  const fragment=rawHash.replace(/\.(muse|pc|home)$/,'')
   history.replaceState(null,'',location.pathname)
   if(!/^[\w-]{43}$/.test(fragment))throw Error()
   key=Uint8Array.from(atob(fragment.replace(/-/g,'+').replace(/_/g,'/')+'='),c=>c.charCodeAt(0))
-  selectTab(pcFocus?'device':museFocus?'muse':'voice')
-  el('pcSetup').open=pcFocus
+  selectTab(focus==='pc'?'device':focus||'voice')
+  el('pcSetup').open=focus==='pc'
   expiry=setTimeout(()=>finish(false),300000)
  }catch{finish(false)}
 }else{
@@ -453,7 +778,7 @@ function showQR(){
  if(val('museToken')||dirty.has('pc'))return
  try{
   const payload=encode()
-  if(payload.length>1100)throw Error('設定の項目を分けて読み込んでください。')
+  if(payload.length>1100)throw Error(dirty.has('home')?'QR に収まりません。質問を短くするか、同じ Wi-Fi から送ってください。':'設定の項目を分けて読み込んでください。')
   const qr=qrcode(0,'M')
   qr.addData(payload);qr.make()
   const n=qr.getModuleCount(),c=el('image')

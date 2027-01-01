@@ -25,7 +25,7 @@ PR 作成前・実機反映前にエージェントが確認する具体チェ�
 | `bash scripts/verify.sh static` | UI・音声・Manifest の制約、Git 管理ファイル、秘密情報のパターン、Bash・Python の構文、検査自体の回帰テスト |
 | `bash scripts/verify.sh jvm` | `PcTargetTest`、`PhoneSetupServerTest`、`AmbientLightTest`、`android/test_wake.py`。実際の PC への送信やマイク入力は不要 |
 | `bash scripts/verify.sh js` | JS 構文、スマホ設定、音声ゲート、発話・ウェイクワードなど。CI は Node 22 と 24 で実行 |
-| `bash scripts/verify-android.sh` | Java・Kotlin のコンパイル、DEX、AAPT2、スマホ設定の生成、`MuseSkillsTest`、`VoiceLifecycleTest`、`KohakuPolicyTest`、`FamilyWakeTest` |
+| `bash scripts/verify-android.sh` | Java・Kotlin のコンパイル、DEX、AAPT2、スマホ設定の生成、`MuseSkillsTest`、`VoiceLifecycleTest`、`KohakuPolicyTest`、`FamilyWakeTest`、`HomeLayoutTest` |
 | `bash scripts/verify-native.sh` | ARMv7 ビルド、JNI 型・公開関数、QEMU 上の5話者合成と16 kHz 再認識、WebAssembly Worker |
 
 下の2本は Linux x86_64 / WSL 用。依存ファイルの取得にネットワークを使用する。署名鍵、Muse アカウント、Cubism Core、実機は不要。Android の検査は共通の `android/build-base.sh` まで実行し、署名やインストールは行わない。
@@ -56,6 +56,11 @@ bash scripts/verify-native.sh
 - [ ] 待機画面・メニュー・変更したダイアログのスクリーンショットを `/sdcard/` 経由で取得し、目視で見切れ・崩れがないことを確認した。
 - [ ] 自動復帰を変更した場合、設定を開いて30秒後にタブを切り替え、さらに40秒後も設定が表示され、最後の操作から約1分でメニューも閉じて時計に戻ることを確認した。
 - [ ] 自動復帰やスマホ設定を変更した場合、QR表示と変更確認がそれぞれ1分を過ぎても残り、変更をキャンセルした後のメニューは約1分で閉じることを確認した。
+- [ ] スマホ設定の「ホーム」で配置を変え、本体確認前は反映されず、保存後に時計・メニューと最大4枠が画面に収まることを確認した。Muse の内容が設定ページや診断に含まれないことを確認した。
+- [ ] 空のホームから「手帳」「音楽」「4分割」を試し、縦長の左右入れ替えと横長への変更で他の枠を上書きしないことを確認した。初期配置に戻した後も日付とメニューが見えることを確認した。
+- [ ] 時刻付きの予定、終日予定を含む文章、長いリストで表示を確認し、ホームに収まらない部分もタップして全文を読めることを確認した。
+- [ ] 予定などの自動更新が初期オフで、設定した枠だけが指定間隔で更新される。手動更新、失敗時の前回表示、表示消去、通話の優先、おやすみ中の停止、連携解除後の無効化を確認した。
+- [ ] 音声通話で冒頭と後続文の順序、割り込み、読み上げオフの字幕を確認した。単発質問で途中の間が長い発話と短い発話も試した。
 - [ ] 端末で声の登録・テスト・再起動後の検知・標準への切り替えを試し、登録中に発信しないことを確認した。
 - [ ] 音声・ビデオ通話で接続待ちの発話が冒頭から一度だけ届き、取り消しやミュート後に次の通話へ持ち越されない。双方の字幕と通話上限での終話も確認した。
 - [ ] 暗室と点灯時の待受表示、タップでの一時復帰、Android の明るさ設定が変化しないことを確認した。

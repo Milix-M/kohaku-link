@@ -52,7 +52,7 @@ def test_app(libs):
     # Only use locked runtime dependencies and the app we just compiled.
     _,json_jar=obtain((here.parent/'tests'/'json.lock').read_text())
     cp=os.pathsep.join(map(str,[json_jar,Path('classes'),cache/'kohaku-muse.jar',*libs,android]))
-    suites=['MuseSkillsTest','VoiceLifecycleTest','KohakuPolicyTest','FamilyWakeTest']
+    suites=['MuseSkillsTest','VoiceLifecycleTest','KohakuPolicyTest','FamilyWakeTest','HomeLayoutTest']
     with tempfile.TemporaryDirectory() as out:
         run('javac','-encoding','UTF-8','-cp',cp,'-d',out,
             *(here.parent/'tests'/(name+'.java') for name in suites))

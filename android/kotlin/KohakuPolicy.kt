@@ -4,12 +4,52 @@ import java.text.Normalizer
 
 /** Shared policy: sentence splitting (<=50 chars for Echo) and local hardware/status commands. */
 internal object KohakuPolicy {
-    fun sentences(text: String): List<String> {
-        val clean = text
-            .replace(Regex("[\\x00-\\x08\\x0b-\\x1f]"), " ")
-            .replace(Regex("https?://\\S+", RegexOption.IGNORE_CASE), "リンク")
-            .replace(Regex("[`*_#]"), "")
-            .trim()
+    private val controls = Regex("[\\x00-\\x08\\x0b-\\x1f]")
+    private val links = Regex("https?://\\S+", RegexOption.IGNORE_CASE)
+    private val markdown = Regex("[`*_#]")
+    private fun cleanSpeech(text: String) = text.replace(controls, " ")
+        .replace(links, "リンク").replace(markdown, "").trim()
+
+    // The SDK's last token can be half a word, number, URL, or UTF-16 pair.
+    // A short natural phrase can be synthesized without waiting for the rest.
+    fun firstPhrase(partial: String): String? {
+        val text = cleanSpeech(partial)
+        var letters = 0
+        var i = 0
+        for (length in 1..28) {
+            if (i >= text.length) break
+            val cp = text.codePointAt(i)
+            i += Character.charCount(cp)
+            if (Character.isLetterOrDigit(cp)) letters++
+            if (letters < 2 || cp > Char.MAX_VALUE.code) continue
+            val ch = cp.toChar()
+            val numericComma = ch in ",，" && text[i - 2].isDigit()
+            if (ch in "。！？!?" || (length >= 7 && !numericComma && ch in "、,，") ||
+                (length >= 12 && ch.isWhitespace())) return text.substring(0, i).trimEnd()
+        }
+        return null
+    }
+
+    /** Keep the authoritative ending, including edits to any not-yet-spoken text. */
+    fun remainingSpeech(first: String, full: String): List<String> {
+        val clean = cleanSpeech(full)
+        val stem = first.trimEnd { it in "。！？!?、,，" }
+        val rest = when {
+            clean.startsWith(first) -> clean.drop(first.length)
+            clean.startsWith(stem) -> clean.drop(stem.length)
+            // A corrected opening must be read as corrected, never sliced mid-word.
+            else -> clean
+        }
+        return splitSpeech(rest.trimStart { it.isWhitespace() || it in "。！？!?、,，" })
+    }
+
+    // 20 ms microphone frames. Keep the longer pause for hesitant or very short utterances.
+    fun endpointFrames(voiced: Int, longestPause: Int): Int =
+        if (voiced >= 18 && longestPause < 18) 30 else 46
+
+    fun sentences(text: String): List<String> = splitSpeech(cleanSpeech(text))
+
+    private fun splitSpeech(clean: String): List<String> {
         if (clean.isEmpty()) return emptyList()
         val result = ArrayList<String>()
         val block = StringBuilder()
@@ -23,10 +63,12 @@ internal object KohakuPolicy {
             block.append(ch)
             cpCount++
             val isEnd = ch.length == 1 && "。！？!?\n".indexOf(ch[0]) >= 0
-            val isComma = ch.length == 1 && "、,， ".indexOf(ch[0]) >= 0
+            // Use the same short opening for non-streamed replies. Keep thousands separators intact.
+            val isComma = ch.length == 1 && (ch == "、" || ch == " " ||
+                ((ch == "," || ch == "，") && (i < 2 || !clean[i - 2].isDigit())))
             val first = result.isEmpty()
             val minEnd = if (first) 6 else 14
-            val minComma = if (first) 12 else 30
+            val minComma = if (!first) 30 else if (ch == " ") 12 else 7
             val hardMax = if (first) 28 else 50
             if (cpCount >= hardMax || (cpCount >= minEnd && isEnd) || (cpCount >= minComma && isComma)) {
                 val s = block.toString().trim()

@@ -16,6 +16,7 @@ function makeField(id,attrs){
  const type=attrs.match(/type="([^"]+)"/)?.[1]||''
  return {
   id,type,hidden:attrs.includes('hidden'),value:'',checked:false,textContent:'',disabled:false,
+  setAttribute(k,v){this[k]=v},
   dataset:dataTab?{tab:dataTab}:{},
   classList:{toggle(c,on){if(on)classes.add(c);else classes.delete(c)},contains(c){return classes.has(c)}},
   addEventListener(ev,fn){(listeners[ev]||=[]).push(fn)},
@@ -255,8 +256,238 @@ test('Character reading can be changed and cleared without changing wake default
  }
 })
 
-test('Offline QR decodes to only the edited settings and closing clears it',async()=>{
- const {fields:f,requests,submit}=phone({protocol:'file:',initial:{volume:40}})
+const widget=(slot,kind,wide=false,label='',prompt='')=>({slot,kind,wide,label,prompt})
+const change=(field,value)=>{
+ if(field.type==='checkbox')field.checked=value
+ else field.value=value
+ field.dispatch(field.type==='text'?'input':'change')
+}
+
+test('Home deep link hydrates the grid and only sends the edited layout, never card contents',async()=>{
+ const initial={home:{clock:'compact',date:false,widgets:[
+  {...widget(3,'memo'),text:'未送信の内容'},widget(0,'schedule',true,'カレンダー','明日の予定')
+ ]}}
+ const {fields:f,requests,submit,location}=phone({initial,fragment:session.toString('base64url')+'.home'})
+ assert.equal(location.hash,'')
+ assert.ok(f['pane-home'].classList.contains('active'))
+ assert.ok(f.homeDay.hidden&&f.homeTime.classList.contains('compact'))
+ assert.ok(f.homeSlot0.classList.contains('wide')&&f.homeSlot1.hidden)
+ assert.equal(f.homeTitle0.textContent,'カレンダー')
+ assert.ok(f['add-schedule'].disabled&&f['add-memo'].disabled&&!f['add-muse'].disabled)
+ f.homeSlot0.onclick()
+ assert.equal(f.homePrompt.value,'明日の予定')
+ change(f.homeLabel,'別の名前')
+ f.reset.onclick()
+ f.homeSlot0.onclick()
+ assert.equal(f.homeLabel.value,'カレンダー')
+ await submit()
+ assert.equal(requests.length,0)
+ change(f.homeClock,'hidden')
+ change(f.homeDate,true)
+ assert.ok(!f.homeDay.hidden&&f.homeTime.hidden)
+ f.homeSlot2.onclick()
+ f['add-muse'].onclick()
+ change(f.homeLabel,'  <b>今週</b>  ')
+ change(f.homePrompt,'  今週の振り返り  ')
+ assert.equal(f.homeTitle2.textContent,'<b>今週</b>')
+ await submit()
+ assert.deepEqual(payloadJson(decoded(requests[0])),{home:{clock:'hidden',date:true,widgets:[
+  widget(0,'schedule',true,'カレンダー','明日の予定'),widget(2,'muse',false,'<b>今週</b>','今週の振り返り'),widget(3,'memo')
+ ]}})
+})
+
+test('Home slot swaps and width changes preserve neighboring widgets and questions',async()=>{
+ const {fields:f,requests,submit}=phone()
+ f['tab-home'].onclick()
+ f['add-list'].onclick()
+ assert.equal(f.homePrompt.placeholder,'買い物リストに残っているものを教えて')
+ f.homeSlot1.onclick()
+ assert.ok(f['add-list'].disabled)
+ f['add-muse'].onclick()
+ change(f.homePrompt,'今夜の献立')
+ f.homeWidth.onclick()
+ assert.equal(f.homeTitle0.textContent,'Muse')
+ assert.ok(f.homeSlot1.hidden&&!f.homeSlot3.hidden)
+ assert.equal(f.homeTitle2.textContent,'リスト')
+ f.homeSlot3.onclick()
+ f['add-music'].onclick()
+ assert.ok(f.homeMuse.hidden&&f.homeWidth.disabled&&f.homePos0.disabled)
+ f.homePos2.onclick()
+ assert.equal(f.homeTitle3.textContent,'リスト')
+ f.homeSlot0.onclick()
+ f.homePos2.onclick()
+ assert.equal(f.homeTitle0.textContent,'再生中')
+ assert.equal(f.homeTitle1.textContent,'リスト')
+ assert.equal(f.homeTitle2.textContent,'Muse')
+ assert.ok(f.homeSlot3.hidden)
+ f.homeSmall.onclick()
+ assert.ok(!f.homeSlot3.hidden)
+ f.homeSlot3.onclick()
+ assert.ok(!f['add-muse'].disabled)
+ f['add-muse'].onclick()
+ f.homeRemove.onclick()
+ f['add-status'].onclick()
+ assert.ok(f.homeWidth.disabled)
+ await submit()
+ assert.deepEqual(payloadJson(decoded(requests[0])),{home:{clock:'large',date:true,widgets:[
+  widget(0,'music'),widget(1,'list'),widget(2,'muse',false,'','今夜の献立'),widget(3,'status')
+ ]}})
+})
+
+test('Tall agenda swaps columns and rotates without losing content or refresh settings',async()=>{
+ const {fields:f,requests,submit}=phone()
+ f['tab-home'].onclick()
+ assert.equal(f.homePresets.hidden,false)
+ f.presetDay.onclick()
+ assert.ok(f.homePresets.hidden&&f.homeSlot2.hidden&&f.homeSlot0.classList.contains('tall'))
+ assert.equal(f.homePos1.textContent,'右列')
+ change(f.homeRefresh,'30')
+ change(f.homePrompt,'明日の予定を教えて')
+ f.homePos1.onclick()
+ assert.ok(f.homeSlot3.hidden)
+ assert.equal(f.homeTitle0.textContent,'リスト')
+ assert.equal(f.homeTitle2.textContent,'メモ')
+ f.homeSlot2.onclick()
+ assert.ok(f.homeWidth.disabled&&f.homePos1.disabled&&f.homeHeight.disabled)
+ f.homeSlot1.onclick()
+ f.homeWidth.onclick()
+ assert.ok(f.homeSlot1.hidden&&!f.homeSlot3.hidden)
+ assert.equal(f.homeTitle3.textContent,'リスト')
+ assert.equal(f.homeTitle0.textContent,'予定')
+ f.homeHeight.onclick()
+ assert.ok(f.homeSlot2.hidden)
+ assert.equal(f.homeTitle1.textContent,'メモ')
+ assert.equal(f.homeRefresh.value,'30')
+ await submit()
+ assert.deepEqual(payloadJson(decoded(requests[0])).home.widgets,[
+  {...widget(0,'schedule',false,'','明日の予定を教えて'),tall:true,refreshMinutes:30},
+  widget(1,'memo'),widget(3,'list')
+ ])
+})
+
+test('Home presets only populate empty layouts and never schedule questions',async()=>{
+ const {fields:f,requests,submit}=phone()
+ f['tab-home'].onclick()
+ f.presetGrid.onclick()
+ assert.ok(f.homeHeight.disabled&&f.homeWidth.disabled)
+ f.presetMusic.onclick()
+ assert.equal(f.homeTitle0.textContent,'予定')
+ f.homeDefault.onclick()
+ f.presetMusic.onclick()
+ assert.ok(f.homeSlot1.hidden)
+ f.homeSlot2.onclick()
+ f.homeSlot0.onclick()
+ assert.ok(f.homeRefresh.disabled)
+ await submit()
+ assert.deepEqual(payloadJson(decoded(requests[0])).home.widgets,[
+  widget(0,'muse',true),widget(2,'music'),widget(3,'status')
+ ])
+})
+
+test('Auto-refresh follows each widget and turning it off preserves the legacy layout',async()=>{
+ const initial={home:{clock:'large',date:true,widgets:[
+  {...widget(0,'schedule'),refreshMinutes:30},widget(1,'memo'),{...widget(2,'list'),refreshMinutes:0}
+ ]}}
+ const {fields:f,submit,requests}=phone({initial})
+ f.homeSlot0.onclick()
+ assert.equal(f.homeRefresh.value,'30')
+ assert.equal(f.homeSlot0.dataset.kind,'schedule')
+ change(f.homeRefresh,'0')
+ f.reset.onclick()
+ f.homeSlot0.onclick()
+ assert.equal(f.homeRefresh.value,'30')
+ f.homeSlot1.onclick()
+ assert.equal(f.homeRefresh.value,'0')
+ assert.equal(f.homeRefresh.disabled,false)
+ change(f.homeRefresh,'180')
+ change(f.homeRefresh,'0')
+ await submit()
+ assert.equal(requests.length,0)
+ change(f.homeRefresh,'360')
+ f.homePos0.onclick()
+ assert.equal(f.homeRefresh.value,'360')
+ assert.equal(f.homeSlot0.dataset.kind,'memo')
+ f.homeSlot1.onclick()
+ assert.equal(f.homeRefresh.value,'30')
+ change(f.homeRefresh,'0')
+ f.homeSlot2.onclick()
+ change(f.homeRefresh,'15')
+ await submit()
+ assert.deepEqual(payloadJson(decoded(requests[0])),{home:{clock:'large',date:true,widgets:[
+  {...widget(0,'memo'),refreshMinutes:360},widget(1,'schedule'),{...widget(2,'list'),refreshMinutes:15}
+ ]}})
+})
+
+test('Muse refresh requires a question and local widgets never send refresh settings',async()=>{
+ const {fields:f,submit,requests}=phone()
+ f['add-muse'].onclick()
+ assert.equal(f.homeRefresh.disabled,true)
+ change(f.homePrompt,'本日の予定')
+ assert.equal(f.homeRefresh.disabled,false)
+ change(f.homeRefresh,'180')
+ change(f.homePrompt,'   ')
+ assert.equal(f.homeRefresh.disabled,true)
+ assert.equal(f.homeRefresh.value,'0')
+ change(f.homePrompt,'今晩の予定')
+ assert.equal(f.homeRefresh.value,'0')
+ change(f.homeRefresh,'60')
+ for(const [i,kind] of [[1,'muse'],[2,'music'],[3,'status']]){
+  f['homeSlot'+i].onclick()
+  f['add-'+kind].onclick()
+  assert.equal(f.homeMuse.hidden,kind!=='muse')
+  assert.equal(f.homeRefresh.disabled,true)
+  change(f.homeRefresh,'30')
+ }
+ await submit()
+ assert.deepEqual(payloadJson(decoded(requests[0])),{home:{clock:'large',date:true,widgets:[
+  {...widget(0,'muse',false,'','今晩の予定'),refreshMinutes:60},widget(1,'muse'),widget(2,'music'),widget(3,'status')
+ ]}})
+})
+
+test('Resetting home does not change pending edits in other tabs',async()=>{
+ const initial={home:{clock:'hidden',date:false,widgets:[widget(1,'list')]}}
+ const {fields:f,submit,requests}=phone({initial})
+ f['add-status'].onclick()
+ f.homeRemove.onclick()
+ change(f.volume,'37')
+ f.homeDefault.onclick()
+ await submit()
+ assert.deepEqual(payloadJson(decoded(requests[0])),{volume:37,home:{clock:'large',date:true,widgets:[]}})
+ const unchanged=phone({initial})
+ unchanged.fields['add-status'].onclick()
+ unchanged.fields.homeRemove.onclick()
+ change(unchanged.fields.volume,'36')
+ await unchanged.submit()
+ assert.deepEqual(payloadJson(decoded(unchanged.requests[0])),{volume:36})
+})
+
+test('Invalid widget text stays on the phone and valid maximum sizes fit direct transfer',async()=>{
+ const {fields:f,submit,requests}=phone()
+ f['add-muse'].onclick()
+ for(const invalid of ['x'.repeat(21),'x\u202ey','\ud800','a\tb']){
+  change(f.homeLabel,invalid)
+  await submit()
+  assert.equal(requests.length,0)
+  assert.match(f.note.textContent,/表示名/)
+ }
+ change(f.homeLabel,'個人')
+ change(f.homePrompt,'あ'.repeat(121))
+ await submit()
+ assert.equal(requests.length,0)
+ assert.match(f.note.textContent,/質問/)
+ for(let i=0;i<4;i++){
+  if(i){f['homeSlot'+i].onclick();f['add-muse'].onclick()}
+  change(f.homeLabel,('質問'+i).padEnd(20,'例'))
+  change(f.homePrompt,'あ'.repeat(120))
+  change(f.homeRefresh,'360')
+ }
+ await submit()
+ assert.equal(requests.length,1)
+ assert.ok(decoded(requests[0]).length<=4096)
+ assert.equal(payloadJson(decoded(requests[0])).home.widgets.length,4)
+})
+
+function readRenderedQr(f){
  let rgba
  f.image.getContext=()=>{
   const size=f.image.width
@@ -269,13 +500,43 @@ test('Offline QR decodes to only the edited settings and closing clears it',asyn
    }
   }}
  }
+ return ()=>{
+  const code=jsQR(rgba,f.image.width,f.image.height)
+  assert.ok(code,'The rendered QR must be readable')
+  return payloadJson(code.data)
+ }
+}
+
+test('Offline home QR stays within the size cap and supports retry without losing edits',async()=>{
+ const {fields:f,requests,submit}=phone({protocol:'file:'})
+ const readQr=readRenderedQr(f)
+ f['add-muse'].onclick()
+ change(f.homePrompt,'あ'.repeat(120))
+ f.homeSlot2.onclick()
+ f['add-schedule'].onclick()
+ change(f.homeRefresh,'180')
+ change(f.homePrompt,'い'.repeat(120))
+ await submit()
+ assert.ok(f.result.hidden)
+ assert.match(f.note.textContent,/QR に収まりません/)
+ assert.equal(f.homePrompt.value,'い'.repeat(120))
+ change(f.homePrompt,'')
+ await submit()
+ assert.equal(f.result.hidden,false)
+ assert.deepEqual(readQr(),{home:{clock:'large',date:true,widgets:[
+  widget(0,'muse',false,'','あ'.repeat(120)),{...widget(2,'schedule'),refreshMinutes:180}
+ ]}})
+ assert.equal(requests.length,0)
+})
+
+test('Offline QR decodes to only the edited settings and closing clears it',async()=>{
+ const {fields:f,requests,submit}=phone({protocol:'file:',initial:{volume:40}})
+ const readQr=readRenderedQr(f)
  f.wakeReading.value='ヒマリ'
  f.wakeReading.dispatch('input')
  await submit()
  assert.equal(f.result.hidden,false)
- const code=jsQR(rgba,f.image.width,f.image.height)
- assert.ok(code,'The rendered QR must be readable')
- assert.deepEqual(payloadJson(code.data),{wakeReading:'ヒマリ'})
+ assert.deepEqual(readQr(),{wakeReading:'ヒマリ'})
  assert.equal(requests.length,0)
  f.close.onclick()
  assert.equal(f.result.hidden,true)

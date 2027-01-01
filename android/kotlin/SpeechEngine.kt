@@ -6,10 +6,22 @@ import android.media.AudioFormat
 import android.media.AudioTrack
 import android.os.Handler
 import android.os.Looper
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.*
+
+/** Keep text processing off the UI thread. Both finish and cancel release waiting workers. */
+internal class CallSpeech(private val first: String) {
+    private val finalText = CompletableFuture<String>()
+    val transcript: String get() = finalText.get()
+    private val suffix by lazy { KohakuPolicy.remainingSpeech(first, transcript) }
+
+    fun finish(text: String) { finalText.complete(text) }
+    fun cancel() { finalText.complete("") }
+    fun remaining(): List<String> = suffix
+}
 
 /**
  * Native ARMv7 NEON chibi-tts synthesis with next-chunk prefetch, AudioTrack playback,
@@ -26,6 +38,7 @@ internal class SpeechEngine(
     private val playPool = Executors.newSingleThreadExecutor { r -> Thread(r, "Kohaku-Audio").apply { isDaemon = true } }
     private val chimePool = Executors.newSingleThreadExecutor { r -> Thread(r, "Kohaku-Chime").apply { isDaemon = true } }
     private val generation = AtomicInteger(0)
+    private var incoming: CallSpeech? = null
     @Volatile private var activeTrack: AudioTrack? = null
     @Volatile var speaking: Boolean = false
         private set
@@ -39,6 +52,8 @@ internal class SpeechEngine(
 
     fun stop() {
         generation.incrementAndGet()
+        incoming?.cancel()
+        incoming = null
         speaking = false
         onFirstSynthBusy(false)
         val t = activeTrack
@@ -54,43 +69,70 @@ internal class SpeechEngine(
         voiceIndex: Int,
         onChunkStart: (chunk: String, index: Int) -> Unit,
         onComplete: (lastChunk: String, failed: Boolean) -> Unit
+    ) = play(parts, null, voiceIndex, onChunkStart, onComplete)
+
+    fun speakCall(
+        text: String,
+        firstPhrase: Boolean,
+        voiceIndex: Int,
+        onChunkStart: (chunk: String, index: Int) -> Unit,
+        onComplete: (lastChunk: String, failed: Boolean) -> Unit
+    ) {
+        if (firstPhrase) play(listOf(text), CallSpeech(text), voiceIndex, onChunkStart, onComplete)
+        else speak(KohakuPolicy.sentences(text), voiceIndex, onChunkStart, onComplete)
+    }
+
+    fun finishCall(text: String) { incoming?.finish(text) }
+
+    private fun play(
+        parts: List<String>,
+        stream: CallSpeech?,
+        voiceIndex: Int,
+        onChunkStart: (String, Int) -> Unit,
+        onComplete: (String, Boolean) -> Unit
     ) {
         val clean = parts.map { it.trim() }.filter { it.isNotEmpty() }
+        stop()
+        val gen = generation.get()
         if (clean.isEmpty()) {
-            ui.post { onComplete("", false) }
+            ui.post { if (generation.get() == gen) onComplete("", false) }
             return
         }
-        stop()
-        val gen = generation.incrementAndGet()
+        incoming = stream
+        // One chunk ahead at most. For an early phrase this prefetch waits for
+        // transcript.done while the first audio is already playing.
+        fun prefetch(i: Int): Future<Pair<String, ShortArray?>?> = synthPool.submit<Pair<String, ShortArray?>?> {
+            if (generation.get() != gen) return@submit null
+            val text = clean.getOrNull(i) ?: stream?.remaining()?.getOrNull(i - clean.size) ?: return@submit null
+            if (generation.get() != gen) return@submit null
+            text to LocalSpeech.speak(assets, text, voiceIndex)
+        }
         playPool.execute {
             var lastShown = ""
             var failed = false
             try {
+                if (generation.get() != gen) return@execute
                 // Give CPU full headroom during initial chunk synthesis before audio playback starts.
                 onFirstSynthBusy(true)
-                var nextFuture: Future<ShortArray?> = synthPool.submit<ShortArray?> {
-                    if (generation.get() != gen) null else LocalSpeech.speak(assets, clean[0], voiceIndex)
-                }
-                for (i in clean.indices) {
-                    if (generation.get() != gen) return@execute
-                    val pcm = nextFuture.get()
+                var next = prefetch(0)
+                var index = 0
+                while (generation.get() == gen) {
+                    val i = index++
+                    val (chunk, pcm) = next.get() ?: break
                     if (i == 0) onFirstSynthBusy(false)
                     if (generation.get() != gen) return@execute
                     if (pcm == null || pcm.isEmpty()) {
                         failed = true
                         break
                     }
-                    if (i + 1 < clean.size) {
-                        val nextText = clean[i + 1]
-                        nextFuture = synthPool.submit<ShortArray?> {
-                            if (generation.get() != gen) null else LocalSpeech.speak(assets, nextText, voiceIndex)
-                        }
-                    }
-                    lastShown = clean[i]
+                    val more = stream != null || index < clean.size
+                    if (more) next = prefetch(index)
+                    lastShown = chunk
                     speaking = true
                     playPcm24k(pcm, gen) {
-                        ui.post { if (generation.get() == gen) onChunkStart(clean[i], i) }
+                        ui.post { if (generation.get() == gen) onChunkStart(chunk, i) }
                     }
+                    if (!more) break
                 }
             } catch (_: Throwable) {
                 failed = true
@@ -99,9 +141,15 @@ internal class SpeechEngine(
                 if (generation.get() == gen) {
                     speaking = false
                     onMouth(0f)
-                    val shown = lastShown
+                    // Even if the first synthesis failed, show the complete final caption.
+                    val shown = if (failed && stream != null) stream.transcript else lastShown
                     val err = failed
-                    ui.post { if (generation.get() == gen) onComplete(shown, err) }
+                    ui.post {
+                        if (generation.get() == gen) {
+                            incoming = null
+                            onComplete(shown, err)
+                        }
+                    }
                 }
             }
         }

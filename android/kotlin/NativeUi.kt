@@ -28,8 +28,9 @@ internal object NativeUi {
 
     @Volatile private var cachedClock: Typeface? = null
     @Volatile private var cachedNum: Typeface? = null
-    @Volatile private var cachedUi: Typeface? = null
-    @Volatile private var cachedUiBold: Typeface? = null
+    // Use the device's Japanese sans-serif fallback (Noto Sans CJK on the Echo).
+    private val regular by lazy { Typeface.create("sans-serif", Typeface.NORMAL) }
+    private val bold by lazy { Typeface.create("sans-serif", Typeface.BOLD) }
 
     fun clockFont(c: Context): Typeface = cachedClock ?: runCatching {
         Typeface.createFromAsset(c.assets, "fonts/Outfit-Regular.ttf")
@@ -39,13 +40,8 @@ internal object NativeUi {
         Typeface.createFromAsset(c.assets, "fonts/Outfit-Medium.ttf")
     }.getOrElse { Typeface.create("sans-serif-medium", Typeface.NORMAL) }.also { cachedNum = it }
 
-    fun uiFont(c: Context): Typeface = cachedUi ?: runCatching {
-        Typeface.createFromAsset(c.assets, "fonts/ZenMaruGothic-Medium.ttf")
-    }.getOrElse { Typeface.DEFAULT }.also { cachedUi = it }
-
-    fun uiBoldFont(c: Context): Typeface = cachedUiBold ?: runCatching {
-        Typeface.createFromAsset(c.assets, "fonts/ZenMaruGothic-Bold.ttf")
-    }.getOrElse { Typeface.DEFAULT_BOLD }.also { cachedUiBold = it }
+    fun uiFont(c: Context): Typeface = regular
+    fun uiBoldFont(c: Context): Typeface = bold
 
     fun dp(c: Context, v: Int): Int =
         TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), c.resources.displayMetrics).toInt()
@@ -86,7 +82,43 @@ internal object NativeUi {
             val cx = w * 0.5f; val cy = h * 0.5f
             stroke.strokeWidth = maxOf(1.8f, s * 0.095f)
             when (kind) {
-                "wave" -> {
+                "record" -> {
+                    fill.color = 0xFF27243C.toInt()
+                    canvas.drawCircle(cx, cy, s * .49f, fill)
+                    stroke.strokeWidth = maxOf(1f, s * .012f)
+                    stroke.color = 0x45CDC0E0
+                    for (i in 5..10) {
+                        val r = s * .045f * i
+                        canvas.drawCircle(cx, cy, r, stroke)
+                    }
+                    fill.color = 0x2FFFFFFF
+                    val disc = RectF(s*.02f, s*.02f, s*.98f, s*.98f)
+                    for (start in listOf(-72f,108f)) canvas.drawArc(disc, start, 28f, true, fill)
+                    fill.color = tint
+                    canvas.drawCircle(cx, cy, s * .18f, fill)
+                    fill.color = 0xFF221F36.toInt()
+                    canvas.drawCircle(cx, cy, s * .045f, fill)
+                }
+                "speaker" -> {
+                    path.reset()
+                    path.moveTo(s*.08f, s*.36f)
+                    path.lineTo(s*.26f, s*.36f)
+                    path.lineTo(s*.51f, s*.14f)
+                    path.lineTo(s*.51f, s*.86f)
+                    path.lineTo(s*.26f, s*.64f)
+                    path.lineTo(s*.08f, s*.64f)
+                    path.close()
+                    canvas.drawPath(path, fill)
+                    for (r in floatArrayOf(s*.21f, s*.38f))
+                        canvas.drawArc(cx-r,cy-r,cx+r,cy+r,-40f,80f,false,stroke)
+                }
+                "open" -> {
+                    canvas.drawLine(s*.2f, s*.8f, s*.8f, s*.2f, stroke)
+                    canvas.drawLine(s*.25f, s*.2f, s*.8f, s*.2f, stroke)
+                    canvas.drawLine(s*.8f, s*.2f, s*.8f, s*.75f, stroke)
+                }
+                "bullet" -> canvas.drawCircle(cx, cy, s*.42f, fill)
+                "wave", "music" -> {
                     val heights = floatArrayOf(0.32f, 0.62f, 0.92f, 0.62f, 0.32f)
                     val bw = s * 0.11f
                     val gap = s * 0.085f
@@ -96,6 +128,46 @@ internal object NativeUi {
                         val bh = s * hf
                         canvas.drawRoundRect(x, cy - bh * 0.5f, x + bw, cy + bh * 0.5f, bw * 0.5f, bw * 0.5f, fill)
                         x += bw + gap
+                    }
+                }
+                "schedule" -> {
+                    canvas.drawRoundRect(w*.1f, h*.19f, w*.9f, h*.88f, s*.12f, s*.12f, stroke)
+                    canvas.drawLine(w*.12f, h*.41f, w*.88f, h*.41f, stroke)
+                    for (x in floatArrayOf(.32f, .68f)) canvas.drawLine(w*x,h*.1f,w*x,h*.27f,stroke)
+                    canvas.drawCircle(w*.36f, h*.62f, s*.071f, fill)
+                }
+                "list" -> {
+                    for (y in floatArrayOf(.2f, .5f, .8f)) {
+                        canvas.drawCircle(w*.14f, h*y, s*.065f, fill)
+                        canvas.drawLine(w*.36f, h*y, w*.88f, h*y, stroke)
+                    }
+                }
+                "memo" -> {
+                    canvas.drawRoundRect(w*.15f, h*.1f, w*.85f, h*.9f, s*.1f, s*.1f, stroke)
+                    canvas.drawLine(w*.33f,h*.38f,w*.67f,h*.38f,stroke)
+                    canvas.drawLine(w*.33f,h*.62f,w*.55f,h*.62f,stroke)
+                }
+                "muse" -> {
+                    path.reset()
+                    path.moveTo(cx, h*.06f)
+                    path.quadTo(w*.57f,h*.43f,w*.94f,cy)
+                    path.quadTo(w*.57f,h*.57f,cx,h*.94f)
+                    path.quadTo(w*.43f,h*.57f,w*.06f,cy)
+                    path.quadTo(w*.43f,h*.43f,cx,h*.06f)
+                    canvas.drawPath(path, fill)
+                }
+                "status" -> {
+                    canvas.drawRoundRect(w*.08f,h*.15f,w*.92f,h*.75f,s*.13f,s*.13f,stroke)
+                    canvas.drawLine(w*.32f,h*.9f,w*.68f,h*.9f,stroke)
+                    canvas.drawCircle(cx, h*.45f, s*.1f, fill)
+                }
+                "sync" -> {
+                    val ring = RectF(.16f*w, .16f*h, .84f*w, .84f*h)
+                    for (turn in 0..1) {
+                        canvas.drawArc(ring, 198f, 126f, false, stroke)
+                        canvas.drawLine(w*.77f, h*.13f, w*.78f, h*.32f, stroke)
+                        canvas.drawLine(w*.78f, h*.32f, w*.59f, h*.32f, stroke)
+                        canvas.rotate(180f, cx, cy)
                     }
                 }
                 "timer" -> {
@@ -175,13 +247,14 @@ internal object NativeUi {
             layoutParams = LinearLayout.LayoutParams(dp(c, sizeDp), dp(c, sizeDp))
         }
 
-    fun closeButton(c: Context, onClick: () -> Unit): FrameLayout =
+    fun closeButton(c: Context, tint: Int = TEXT_MAIN, onClick: () -> Unit): FrameLayout =
         FrameLayout(c).apply {
             val sz = dp(c, 34)
             minimumWidth = sz; minimumHeight = sz
-            background = rounded(0x18FFFFFF, 17, c)
+            background = rounded((tint and 0xFFFFFF) or 0x18000000, 17, c)
+            contentDescription = "閉じる"
             isClickable = true; isFocusable = true
-            addView(IconView(c, "close", TEXT_MAIN), FrameLayout.LayoutParams(dp(c, 18), dp(c, 18), Gravity.CENTER))
+            addView(IconView(c, "close", tint), FrameLayout.LayoutParams(dp(c, 18), dp(c, 18), Gravity.CENTER))
             setOnClickListener { onClick() }
         }
 
